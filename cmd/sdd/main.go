@@ -1,0 +1,117 @@
+// Command sdd runs noisy build tools and prints only what an agent needs,
+// to keep token use low. Stdlib only.
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+)
+
+const usage = `usage: sdd <command> [args]
+  build                   compile main and test sources (Maven or Gradle)
+  test [Class[#method]]   run tests; print a pass count or only the failures
+  diff [git diff args]    compact diff without lockfiles or build output`
+
+func main() {
+	if len(os.Args) < 2 {
+		fmt.Fprintln(os.Stderr, usage)
+		os.Exit(2)
+	}
+	var code int
+	switch os.Args[1] {
+	case "build":
+		code = build()
+	case "test":
+		code = test(os.Args[2:])
+	case "diff":
+		code = diff(os.Args[2:])
+	default:
+		fmt.Fprintln(os.Stderr, usage)
+		code = 2
+	}
+	os.Exit(code)
+}
+
+// detect picks the build tool from the current directory, preferring the wrapper.
+func detect() (kind, bin string, err error) {
+	pick := func(unix, win, global string) string {
+		w := unix
+		if runtime.GOOS == "windows" {
+			w = win
+		}
+		if exists(w) {
+			abs, _ := filepath.Abs(w)
+			return abs
+		}
+		return global
+	}
+	switch {
+	case exists("pom.xml"):
+		return "maven", pick("mvnw", "mvnw.cmd", "mvn"), nil
+	case exists("build.gradle"), exists("build.gradle.kts"), exists("settings.gradle"), exists("settings.gradle.kts"):
+		return "gradle", pick("gradlew", "gradlew.bat", "gradle"), nil
+	}
+	return "", "", errors.New("no pom.xml or build.gradle in the current directory")
+}
+
+func exists(p string) bool { _, err := os.Stat(p); return err == nil }
+
+// run executes bin and returns combined output and exit code (127 if it could not start).
+func run(bin string, args ...string) (string, int) {
+	out, err := exec.Command(bin, args...).CombinedOutput()
+	if err != nil {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			return string(out), ee.ExitCode()
+		}
+		return err.Error(), 127
+	}
+	return string(out), 0
+}
+
+func secs(start time.Time) string { return fmt.Sprintf("%.1fs", time.Since(start).Seconds()) }
+
+func root() string { wd, _ := os.Getwd(); return wd }
+
+// relPaths strips the project root from tool output in the forms Maven, Gradle and Kotlin print it.
+func relPaths(s, root string) string {
+	slash := filepath.ToSlash(root)
+	for _, p := range []string{"file:///" + slash, "/" + slash, slash, root} {
+		s = strings.ReplaceAll(s, p+"/", "")
+		s = strings.ReplaceAll(s, p+`\`, "")
+	}
+	return s
+}
+
+func build() int {
+	kind, bin, err := detect()
+	if err != nil {
+		fmt.Println("FAIL", err)
+		return 2
+	}
+	args := []string{"-q", "--console=plain", "classes", "testClasses"}
+	if kind == "maven" {
+		args = []string{"-B", "-q", "test-compile"}
+	}
+	start := time.Now()
+	out, code := run(bin, args...)
+	if code == 0 {
+		fmt.Printf("OK build (%s) %s\n", kind, secs(start))
+		return 0
+	}
+	fmt.Printf("FAIL build (%s) %s\n", kind, secs(start))
+	printLines(buildErrors(out, root()))
+	return code
+}
+
+func printLines(lines []string) {
+	for _, l := range lines {
+		fmt.Println(l)
+	}
+}

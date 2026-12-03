@@ -35,6 +35,22 @@ It copies the kit to `.spring-sdd-kit/`. Then tell Claude Code:
 
 The agent asks which models, commands and options to use, renders the templates into `.claude/agents/`, and updates `CLAUDE.md` and `.claude/settings.json` with your consent.
 
+## `sdd` CLI (token saver)
+
+Optional Go binary that runs noisy tools and prints only what an agent needs.
+
+```
+go install github.com/RKOrtega94/spring-sdd-kit/cmd/sdd@latest
+```
+
+| Command | Output |
+|---|---|
+| `sdd build` | `OK build (gradle) 14.2s`, or only compiler errors as `file:line` + symbol/location |
+| `sdd test [Class[#method]]` | `PASS 42 tests`, or each failure with its message and project-only stack frames |
+| `sdd diff [git diff args]` | per-file `+a -d`, untracked files, hunks with new-side line numbers; skips build output, lockfiles, generated code |
+
+Detects Maven or Gradle (wrapper first) in the current directory. Exit code is non-zero on failure.
+
 ## Requirements
 
 Node 16.7+ for `npx` (optional), Claude Code with subagent support (`.claude/agents/`) and Python 3 with PyYAML (or any YAML parser) for the install validation step.
@@ -47,7 +63,7 @@ Node 16.7+ for `npx` (optional), Claude Code with subagent support (`.claude/age
 
 ## Layout
 
-`templates/agents/` agent files, `templates/CLAUDE.section.md`, `templates/docs/` (SDD, SPEC, PLAN, generic rules). Placeholders use `{{NAME}}`; see INSTALL.md.
+`templates/agents/` agent files, `templates/CLAUDE.section.md`, `templates/docs/` (SDD, SPEC, PLAN, generic rules). Placeholders use `{{NAME}}`; see INSTALL.md. `cmd/sdd/` is the Go CLI.
 
 ## License
 
