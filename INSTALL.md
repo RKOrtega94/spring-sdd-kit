@@ -39,7 +39,7 @@ If the kit was copied to `<target>/.sdd-orchestrator/`, delete that folder.
 Tell the user to restart the Claude Code session so the `agent` setting and the new subagents load.
 
 ## Update
-Re-run steps 1-5 with the same answers (ask again only if the user wants changes). Show the diff of each agent file against the installed one and ask before overwriting local edits.
+Re-run steps 1-6 with the same answers (ask again only if the user wants changes). Show the diff of each agent file against the installed one and ask before overwriting local edits.
 
 ## Uninstall
-With the user's consent: delete `.claude/agents/sdd-*.md`; remove the `"agent": "sdd-orchestrator"` key from `.claude/settings.json` (keep the rest); remove the "Multi-agent SDD orchestration" section from `CLAUDE.md`. Leave `docs/` and feature documents in place unless the user asks otherwise. Tell the user to restart the session.
+With the user's consent: delete `.claude/agents/sdd-*.md`; remove the `"agent": "sdd-orchestrator"` key from `.claude/settings.json` (keep the rest); remove the "Multi-agent SDD orchestration" section from `CLAUDE.md`. Leave `docs/` and feature documents in place unless the user asks otherwise. If the kit was copied to `<target>/.sdd-orchestrator/`, delete that folder. Tell the user to restart the session.
