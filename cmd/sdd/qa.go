@@ -322,22 +322,46 @@ func proto(args []string) int {
 		fmt.Println("proto: no .proto files")
 		return 0
 	}
-	against := ""
+	against, base := "", ""
 	if len(args) > 0 {
 		against = args[0]
 	} else {
-		branch := "main"
+		base = "main"
 		if head, code := git("symbolic-ref", "--short", "refs/remotes/origin/HEAD"); code == 0 && strings.TrimSpace(head) != "" {
-			branch = strings.TrimPrefix(strings.TrimSpace(head), "origin/")
+			base = strings.TrimPrefix(strings.TrimSpace(head), "origin/")
 		}
-		against = ".git#branch=" + branch
+		against = ".git#branch=" + base
+	}
+	// Breaking changes are what matter, so they come first. Lint only runs where the project adopted buf
+	// (a buf.yaml), and only on the changed files: style findings on untouched files are not this change's.
+	steps := [][]string{{"breaking", "--against", against}}
+	if _, err := os.Stat(filepath.Join(root(), "buf.yaml")); err == nil {
+		var diffArgs []string
+		if base != "" {
+			diffArgs = []string{base}
+		}
+		ch, _ := changes(diffArgs)
+		lint := []string{"lint"}
+		for p := range ch {
+			if strings.HasSuffix(p, ".proto") {
+				lint = append(lint, "--path", p)
+			}
+		}
+		if len(lint) > 1 {
+			steps = append(steps, lint)
+		}
+	} else {
+		fmt.Println("lint: skipped (no buf.yaml)")
 	}
 	failed := false
-	for _, step := range [][]string{{"lint"}, {"breaking", "--against", against}} {
+	for _, step := range steps {
 		out, code := run("buf", step...)
 		var issues []string
 		for _, l := range strings.Split(strings.TrimSpace(relPaths(out, root())), "\n") {
 			if l = strings.TrimSpace(l); l != "" {
+				if i := strings.Index(l, ".proto:"); i > 0 {
+					l = filepath.ToSlash(l[:i]) + l[i:]
+				}
 				issues = append(issues, l)
 			}
 		}
@@ -359,7 +383,7 @@ func proto(args []string) int {
 func protoFiles(root string) []string {
 	var out []string
 	filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err == nil && d.IsDir() && (d.Name() == ".git" || d.Name() == "node_modules" || d.Name() == "build" || d.Name() == "target") {
+		if err == nil && d.IsDir() && (d.Name() == ".git" || d.Name() == ".claude" || d.Name() == "node_modules" || d.Name() == "build" || d.Name() == "target") {
 			return filepath.SkipDir
 		}
 		if err == nil && !d.IsDir() && strings.HasSuffix(p, ".proto") {

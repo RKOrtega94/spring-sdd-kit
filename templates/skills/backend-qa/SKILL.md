@@ -16,7 +16,7 @@ Test the change and its blast radius, not the whole codebase. `sdd impact` lists
 | security config | Full authorization matrix for every affected endpoint, including endpoints that must stay public. |
 | listener / messaging / scheduled | Processing with Awaitility (never sleep); duplicate and out-of-order messages; failure path (retry, dead letter). |
 | config / properties | Binding and validation of the changed properties; defaults when absent. |
-| proto / gRPC | `sdd proto` for compatibility; InProcessServer tests for status codes (INVALID_ARGUMENT, NOT_FOUND, PERMISSION_DENIED) and deadlines. |
+| proto / gRPC | `sdd proto` for compatibility. In-process tests share the generated code on both sides, so they cannot catch a wire break: prove one by parsing bytes encoded with the released contract. InProcessServer tests for status codes (INVALID_ARGUMENT for every malformed id, NOT_FOUND, PERMISSION_DENIED, never UNKNOWN from an uncaught exception) and deadlines. |
 | migration only | Applies on an empty schema and on top of the previous version; repository tests touching the changed tables. |
 
 ## Authorization matrix
