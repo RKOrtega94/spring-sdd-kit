@@ -32,6 +32,7 @@ Keep RF/CA IDs stable across all three documents. Update them together when an a
 - Do not start implementation until both SPEC and PLAN are approved **and** implementation is explicitly authorized. Document approval alone is not implementation authorization.
 - If a decision would change user-visible behavior or scope, resolve it in SPEC first, then update plan and tasks. Do not settle product uncertainty with a technical assumption.
 - During implementation, follow the constraints in `CLAUDE.md`, validate the relevant acceptance criteria, and record executed, failed, blocked and unexecuted checks accurately in TASKS.md.
+- QA is optional and on demand: when the user asks, `sdd-qa` verifies the change by running it (tests of the changed code and its blast radius, plus regression) and reports Pass/Fail with reproductions. Its defects go back to implementation.
 - A feature is complete only when its agreed implementation and validation are complete. Keep blocked criteria and environment limitations visible; do not report them as passed.
 
 ## Starting a feature

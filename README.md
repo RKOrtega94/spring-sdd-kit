@@ -1,6 +1,6 @@
 # spring-sdd-kit
 
-A reusable multi-agent setup for [Claude Code](https://claude.com/claude-code) that enforces Spec-Driven Development: `SPEC -> PLAN -> TASKS -> implement -> validate`. Four role-separated subagents plus doc templates, installable into any project. Java/Spring Boot first; other stacks work through the build/test commands you give at install.
+A reusable multi-agent setup for [Claude Code](https://claude.com/claude-code) that enforces Spec-Driven Development: `SPEC -> PLAN -> TASKS -> implement -> validate`. Five role-separated agents (QA on demand) plus doc templates, installable into any project. Java/Spring Boot first; other stacks work through the build/test commands you give at install.
 
 ## Roles
 
@@ -10,6 +10,7 @@ A reusable multi-agent setup for [Claude Code](https://claude.com/claude-code) t
 | `sdd-implementer` | Writes specs, code, tests, docs; runs build/test. | Yes |
 | `sdd-explorer` | Reads and reports with `path:line`. | No (plan mode) |
 | `sdd-reviewer` | Stage 1: spec compliance (each RF/CA has code and a proving test). Stage 2: quality and security. Verdict Approve / Warning / Block. | No |
+| `sdd-qa` | On demand. Scopes from the diff (`sdd impact`), writes tests for the changed behavior and its blast radius, runs them plus regression, measures changed-line coverage and mutants. Verdict Pass / Fail with reproductions. | Only `src/test/` |
 
 You choose the model of each agent at install time (or `inherit`).
 
