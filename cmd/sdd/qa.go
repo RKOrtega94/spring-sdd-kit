@@ -1,0 +1,359 @@
+package main
+
+import (
+	"encoding/xml"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// findFiles returns files with one of the given names under root, skipping sources and VCS dirs.
+func findFiles(root string, names ...string) []string {
+	var out []string
+	filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			switch d.Name() {
+			case ".git", "node_modules", ".gradle", ".idea", "src":
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		for _, n := range names {
+			if d.Name() == n {
+				out = append(out, p)
+			}
+		}
+		return nil
+	})
+	return out
+}
+
+// ranges compresses sorted line numbers: 3,4,5,9 -> "3-5, 9".
+func ranges(nums []int) string {
+	sort.Ints(nums)
+	var parts []string
+	for i := 0; i < len(nums); {
+		j := i
+		for j+1 < len(nums) && nums[j+1] == nums[j]+1 {
+			j++
+		}
+		if i == j {
+			parts = append(parts, strconv.Itoa(nums[i]))
+		} else {
+			parts = append(parts, fmt.Sprintf("%d-%d", nums[i], nums[j]))
+		}
+		i = j + 1
+	}
+	return strings.Join(parts, ", ")
+}
+
+type lineCov struct{ mi, ci, mb, cb int }
+
+// parseJacoco reads a JaCoCo XML report into package/sourcefile -> line -> counters.
+func parseJacoco(r io.Reader, into map[string]map[int]lineCov) error {
+	dec := xml.NewDecoder(r)
+	dec.Strict = false // the report declares an external DTD
+	pkg, file := "", ""
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		se, ok := tok.(xml.StartElement)
+		if !ok {
+			continue
+		}
+		attr := func(n string) string {
+			for _, a := range se.Attr {
+				if a.Name.Local == n {
+					return a.Value
+				}
+			}
+			return ""
+		}
+		num := func(n string) int { v, _ := strconv.Atoi(attr(n)); return v }
+		switch se.Name.Local {
+		case "package":
+			pkg = attr("name")
+		case "sourcefile":
+			file = pkg + "/" + attr("name")
+			if pkg == "" {
+				file = attr("name")
+			}
+			if into[file] == nil {
+				into[file] = map[int]lineCov{}
+			}
+		case "line":
+			if file != "" {
+				into[file][num("nr")] = lineCov{num("mi"), num("ci"), num("mb"), num("cb")}
+			}
+		}
+	}
+}
+
+// coverageSummary intersects changed lines with the report; files are reportKey paths.
+func coverageSummary(ch map[string]*fileChange, cov map[string]map[int]lineCov) (covered, total int, details []string) {
+	paths := make([]string, 0, len(ch))
+	for p := range ch {
+		paths = append(paths, p)
+	}
+	sort.Strings(paths)
+	for _, p := range paths {
+		lines := cov[reportKey(p)]
+		if lines == nil {
+			continue
+		}
+		var missed, partial []int
+		for n, c := range lines {
+			if !ch[p].has(n) || c.mi+c.ci == 0 {
+				continue
+			}
+			total++
+			if c.ci == 0 {
+				missed = append(missed, n)
+				continue
+			}
+			covered++
+			if c.mb > 0 {
+				partial = append(partial, n)
+			}
+		}
+		if len(missed)+len(partial) == 0 {
+			continue
+		}
+		d := p + ":"
+		if len(missed) > 0 {
+			d += " uncovered " + ranges(missed) + ";"
+		}
+		if len(partial) > 0 {
+			d += " missed branches " + ranges(partial) + ";"
+		}
+		details = append(details, strings.TrimSuffix(d, ";"))
+	}
+	return covered, total, details
+}
+
+func coverage(args []string) int {
+	kind, bin, err := detect()
+	if err != nil {
+		fmt.Println("FAIL", err)
+		return 2
+	}
+	ch, err := changes(args)
+	if err != nil {
+		fmt.Println("FAIL", err)
+		return 2
+	}
+	cmd := []string{"-q", "--console=plain", "jacocoTestReport"}
+	hint := "add the jacoco plugin (id 'jacoco') and run tests first"
+	if kind == "maven" {
+		cmd = []string{"-B", "-q", "jacoco:report"}
+		hint = "add org.jacoco:jacoco-maven-plugin with the prepare-agent goal and run sdd test first"
+	}
+	start := time.Now()
+	out, code := run(bin, cmd...)
+	if code != 0 {
+		fmt.Printf("FAIL coverage (%s) %s: JaCoCo report did not run; %s\n", kind, secs(start), hint)
+		printLines(buildErrors(out, root()))
+		return code
+	}
+	cov := map[string]map[int]lineCov{}
+	for _, f := range findFiles(root(), "jacoco.xml", "jacocoTestReport.xml") {
+		if fh, err := os.Open(f); err == nil {
+			parseJacoco(fh, cov)
+			fh.Close()
+		}
+	}
+	if len(cov) == 0 {
+		fmt.Printf("FAIL coverage (%s): no JaCoCo XML report found; %s (XML output enabled)\n", kind, hint)
+		return 1
+	}
+	covered, total, details := coverageSummary(ch, cov)
+	if total == 0 {
+		fmt.Println("coverage: no executable changed lines in the report")
+		return 0
+	}
+	fmt.Printf("coverage of changed lines: %d/%d (%d%%) (%s) %s\n", covered, total, covered*100/total, kind, secs(start))
+	printLines(capLines(details, maxLines))
+	return 0
+}
+
+type mutation struct {
+	Detected    bool   `xml:"detected,attr"`
+	Status      string `xml:"status,attr"`
+	SourceFile  string `xml:"sourceFile"`
+	Class       string `xml:"mutatedClass"`
+	Method      string `xml:"mutatedMethod"`
+	Line        int    `xml:"lineNumber"`
+	Description string `xml:"description"`
+}
+
+// mutantKey maps a.b.X$Inner + X.java to "a/b/X.java".
+func mutantKey(m mutation) string {
+	pkg := m.Class
+	if i := strings.LastIndex(pkg, "."); i >= 0 {
+		pkg = pkg[:i]
+	} else {
+		pkg = ""
+	}
+	if pkg == "" {
+		return m.SourceFile
+	}
+	return strings.ReplaceAll(pkg, ".", "/") + "/" + m.SourceFile
+}
+
+// mutantSummary keeps mutants on changed lines; keyToPath maps report keys back to repo paths.
+func mutantSummary(ms []mutation, ch map[string]*fileChange) (killed int, open []string) {
+	keyToPath := map[string]string{}
+	for p := range ch {
+		if k := reportKey(p); k != "" {
+			keyToPath[k] = p
+		}
+	}
+	for _, m := range ms {
+		p, ok := keyToPath[mutantKey(m)]
+		if !ok || !ch[p].has(m.Line) {
+			continue
+		}
+		if m.Detected || m.Status == "KILLED" || m.Status == "TIMED_OUT" || m.Status == "MEMORY_ERROR" {
+			killed++
+			continue
+		}
+		open = append(open, fmt.Sprintf("%s:%d %s: %s (%s)", p, m.Line, m.Method, m.Description, m.Status))
+	}
+	sort.Strings(open)
+	return killed, open
+}
+
+func mutants(args []string) int {
+	kind, bin, err := detect()
+	if err != nil {
+		fmt.Println("FAIL", err)
+		return 2
+	}
+	ch, err := changes(args)
+	if err != nil {
+		fmt.Println("FAIL", err)
+		return 2
+	}
+	var classes []string
+	for p := range ch {
+		if k := reportKey(p); k != "" {
+			classes = append(classes, className(k)+"*")
+		}
+	}
+	if len(classes) == 0 {
+		fmt.Println("mutants: no changed main classes")
+		return 0
+	}
+	sort.Strings(classes)
+	cmd := []string{"-q", "--console=plain", "pitest"}
+	hint := "apply the info.solidsoft.pitest plugin with junit5PluginVersion set"
+	if kind == "maven" {
+		cmd = []string{"-B", "-q", "org.pitest:pitest-maven:mutationCoverage", "-DtargetClasses=" + strings.Join(classes, ","),
+			"-DoutputFormats=XML", "-DtimestampedReports=false"}
+		hint = "add org.pitest:pitest-maven with the pitest-junit5-plugin dependency"
+	}
+	start := time.Now()
+	out, code := run(bin, cmd...)
+	if code != 0 {
+		fmt.Printf("FAIL mutants (%s) %s: PIT did not run; %s\n", kind, secs(start), hint)
+		printLines(buildErrors(out, root()))
+		return code
+	}
+	var ms []mutation
+	for _, f := range findFiles(root(), "mutations.xml") {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		var doc struct {
+			Mutations []mutation `xml:"mutation"`
+		}
+		if xml.Unmarshal(data, &doc) == nil {
+			ms = append(ms, doc.Mutations...)
+		}
+	}
+	if len(ms) == 0 {
+		fmt.Printf("FAIL mutants (%s): no mutations.xml found; enable XML output\n", kind)
+		return 1
+	}
+	killed, open := mutantSummary(ms, ch)
+	if killed+len(open) == 0 {
+		fmt.Println("mutants: none on changed lines")
+		return 0
+	}
+	fmt.Printf("mutants on changed lines: %d killed, %d not killed (%s) %s\n", killed, len(open), kind, secs(start))
+	printLines(capLines(open, maxLines))
+	return 0
+}
+
+func proto(args []string) int {
+	if _, err := exec.LookPath("buf"); err != nil {
+		fmt.Println("SKIP proto: buf is not installed (https://buf.build/docs/installation)")
+		return 2
+	}
+	if len(protoFiles(root())) == 0 {
+		fmt.Println("proto: no .proto files")
+		return 0
+	}
+	against := ""
+	if len(args) > 0 {
+		against = args[0]
+	} else {
+		branch := "main"
+		if head, code := git("symbolic-ref", "--short", "refs/remotes/origin/HEAD"); code == 0 && strings.TrimSpace(head) != "" {
+			branch = strings.TrimPrefix(strings.TrimSpace(head), "origin/")
+		}
+		against = ".git#branch=" + branch
+	}
+	failed := false
+	for _, step := range [][]string{{"lint"}, {"breaking", "--against", against}} {
+		out, code := run("buf", step...)
+		var issues []string
+		for _, l := range strings.Split(strings.TrimSpace(relPaths(out, root())), "\n") {
+			if l = strings.TrimSpace(l); l != "" {
+				issues = append(issues, l)
+			}
+		}
+		switch {
+		case code == 0:
+			fmt.Printf("%s: OK\n", step[0])
+		default:
+			failed = true
+			fmt.Printf("%s: %d issues\n", step[0], len(issues))
+			printLines(capLines(issues, maxLines))
+		}
+	}
+	if failed {
+		return 1
+	}
+	return 0
+}
+
+func protoFiles(root string) []string {
+	var out []string
+	filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() && (d.Name() == ".git" || d.Name() == "node_modules" || d.Name() == "build" || d.Name() == "target") {
+			return filepath.SkipDir
+		}
+		if err == nil && !d.IsDir() && strings.HasSuffix(p, ".proto") {
+			out = append(out, p)
+		}
+		return nil
+	})
+	return out
+}

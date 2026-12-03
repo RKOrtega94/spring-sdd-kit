@@ -181,7 +181,9 @@ func test(args []string) int {
 			cmd = append(cmd, "-Dtest="+filter, "-Dsurefire.failIfNoSpecifiedTests=false")
 		}
 	} else if filter != "" {
-		cmd = append(cmd, "--tests", strings.ReplaceAll(filter, "#", "."))
+		for _, f := range strings.Split(filter, ",") { // Maven takes the comma list as is
+			cmd = append(cmd, "--tests", strings.ReplaceAll(strings.TrimSpace(f), "#", "."))
+		}
 	}
 	start := time.Now()
 	out, code := run(bin, cmd...)

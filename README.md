@@ -46,9 +46,13 @@ go install github.com/RKOrtega94/spring-sdd-kit/cmd/sdd@latest
 | Command | Output |
 |---|---|
 | `sdd build` | `OK build (gradle) 14.2s`, or only compiler errors as `file:line` + symbol/location |
-| `sdd test [Class[#method]]` | `PASS 42 tests`, or each failure with its message and project-only stack frames |
+| `sdd test [A[#m],B,...]` | `PASS 42 tests`, or each failure with its message and project-only stack frames |
 | `sdd diff [git diff args]` | per-file `+a -d`, untracked files, hunks with new-side line numbers; skips build output, lockfiles, generated code |
 | `sdd check` | `file:line E/W rule: fix` for removed or discouraged Spring/Java APIs (`@MockBean`, `WebSecurityConfigurerAdapter`, `starter-web`, `javax.*`...), gated by the detected Boot version; no tokens spent |
+| `sdd impact [git diff args]` | changed classes with kind (controller, service, entity...), their tests and users, untested ones, and a ready `sdd test A,B` regression command |
+| `sdd coverage [git diff args]` | JaCoCo coverage of the changed lines only: uncovered lines and missed branches (needs the JaCoCo plugin) |
+| `sdd mutants [git diff args]` | PIT mutants on the changed lines that no test kills (needs PIT with the JUnit 5 plugin) |
+| `sdd proto [buf input]` | `buf lint` and `buf breaking` against the default branch (needs `buf`) |
 
 Detects Maven or Gradle (wrapper first) in the current directory. Exit code is non-zero on failure.
 

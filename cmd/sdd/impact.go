@@ -1,0 +1,263 @@
+package main
+
+import (
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// fileChange is the set of new-side lines a diff touches; all marks untracked or new files.
+type fileChange struct {
+	all   bool
+	lines map[int]bool
+}
+
+func (c *fileChange) has(n int) bool { return c.all || c.lines[n] }
+
+var hunkHeader = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@`)
+
+// parseZeroDiff reads `git diff -U0` output into changed new-side lines per path.
+func parseZeroDiff(body string) map[string]*fileChange {
+	out := map[string]*fileChange{}
+	var cur *fileChange
+	for _, l := range strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n") {
+		switch {
+		case strings.HasPrefix(l, "+++ "):
+			cur = nil
+			if p := l[4:]; p != "/dev/null" {
+				cur = &fileChange{lines: map[int]bool{}}
+				out[strings.TrimPrefix(p, "b/")] = cur
+			}
+		case cur != nil && strings.HasPrefix(l, "@@ "):
+			m := hunkHeader.FindStringSubmatch(l)
+			if m == nil {
+				continue
+			}
+			start, _ := strconv.Atoi(m[1])
+			count := 1
+			if m[2] != "" {
+				count, _ = strconv.Atoi(m[2])
+			}
+			for i := start; i < start+count; i++ {
+				cur.lines[i] = true
+			}
+		}
+	}
+	return out
+}
+
+// changes returns the changed lines for the given git diff args; with no args the working tree,
+// where untracked files count as fully changed.
+func changes(args []string) (map[string]*fileChange, error) {
+	body, code := git(append(append([]string{"diff", "--relative", "-U0", "--no-color", "--no-ext-diff"}, args...), "--", ".")...)
+	if code != 0 {
+		return nil, fmt.Errorf("git diff failed: %s", strings.TrimSpace(body))
+	}
+	out := parseZeroDiff(body)
+	if len(args) == 0 {
+		untracked, _ := git("ls-files", "--others", "--exclude-standard", "--", ".")
+		for _, f := range strings.Fields(untracked) {
+			out[f] = &fileChange{all: true}
+		}
+	}
+	return out, nil
+}
+
+// reportKey maps src/main/java/a/b/X.java to "a/b/X.java", the package/sourcefile key JaCoCo and PIT use.
+func reportKey(path string) string {
+	for _, root := range []string{"src/main/java/", "src/main/kotlin/"} {
+		if i := strings.Index(path, root); i >= 0 {
+			return path[i+len(root):]
+		}
+	}
+	return ""
+}
+
+// className turns a/b/X.java into a.b.X.
+func className(key string) string {
+	return strings.ReplaceAll(strings.TrimSuffix(strings.TrimSuffix(key, ".java"), ".kt"), "/", ".")
+}
+
+type srcFile struct{ path, text string }
+
+// sources reads every Java/Kotlin file under src/main and src/test in all modules.
+// ponytail: reads the whole tree into memory; fine up to a few thousand files.
+func sources(root string) (main, tests []srcFile) {
+	filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			switch d.Name() {
+			case ".git", "target", "build", "node_modules", ".gradle", ".idea", "out":
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if ext := filepath.Ext(p); ext != ".java" && ext != ".kt" {
+			return nil
+		}
+		rel, _ := filepath.Rel(root, p)
+		rel = filepath.ToSlash(rel)
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return nil
+		}
+		switch {
+		case strings.Contains(rel, "src/main/"):
+			main = append(main, srcFile{rel, string(data)})
+		case strings.Contains(rel, "src/test/"):
+			tests = append(tests, srcFile{rel, string(data)})
+		}
+		return nil
+	})
+	return main, tests
+}
+
+func simpleName(path string) string {
+	b := filepath.Base(path)
+	return strings.TrimSuffix(b, filepath.Ext(b))
+}
+
+// kinds in priority order; the first match tags the class.
+var kinds = []struct {
+	name string
+	re   *regexp.Regexp
+}{
+	{"security", regexp.MustCompile(`SecurityFilterChain|@EnableWebSecurity|@EnableMethodSecurity`)},
+	{"controller", regexp.MustCompile(`@(Rest)?Controller\b|@RequestMapping|@GrpcService`)},
+	{"entity", regexp.MustCompile(`@(Entity|Embeddable|MappedSuperclass)\b`)},
+	{"repository", regexp.MustCompile(`@Repository\b|extends\s+(Jpa|Crud|PagingAndSorting|ListCrud)Repository|JpaSpecificationExecutor`)},
+	{"listener", regexp.MustCompile(`@(KafkaListener|RabbitListener|JmsListener|EventListener|TransactionalEventListener|Scheduled)\b`)},
+	{"config", regexp.MustCompile(`@(Configuration|ConfigurationProperties)\b`)},
+	{"service", regexp.MustCompile(`@(Service|Component)\b`)},
+	{"dto", regexp.MustCompile(`\brecord\s+\w+(Request|Response|Dto|DTO)\b|class\s+\w+(Request|Response|Dto|DTO)\b`)},
+}
+
+func kindOf(text string) string {
+	for _, k := range kinds {
+		if k.re.MatchString(text) {
+			return k.name
+		}
+	}
+	return "other"
+}
+
+func otherCategory(path string) string {
+	switch {
+	case strings.Contains(path, "db/migration") || strings.Contains(path, "db/changelog"):
+		return "migration"
+	case strings.HasSuffix(path, ".proto"):
+		return "proto"
+	case strings.Contains(filepath.Base(path), "application") && (strings.HasSuffix(path, ".yml") || strings.HasSuffix(path, ".yaml") || strings.HasSuffix(path, ".properties")):
+		return "config"
+	case strings.HasSuffix(path, "pom.xml") || strings.Contains(path, ".gradle"):
+		return "build"
+	case strings.HasSuffix(path, ".sql"):
+		return "sql"
+	}
+	return ""
+}
+
+func referencing(files []srcFile, name, except string) []string {
+	re := regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\b`)
+	var out []string
+	for _, f := range files {
+		if f.path != except && re.MatchString(f.text) {
+			out = append(out, simpleName(f.path))
+		}
+	}
+	return out
+}
+
+func short(names []string, n int) string {
+	if len(names) == 0 {
+		return "-"
+	}
+	if len(names) > n {
+		return strings.Join(names[:n], ", ") + fmt.Sprintf(" +%d", len(names)-n)
+	}
+	return strings.Join(names, ", ")
+}
+
+func impact(args []string) int {
+	ch, err := changes(args)
+	if err != nil {
+		fmt.Println("FAIL", err)
+		return 2
+	}
+	main, tests := sources(root())
+	byPath := map[string]srcFile{}
+	for _, f := range append(append([]srcFile{}, main...), tests...) {
+		byPath[f.path] = f
+	}
+	paths := make([]string, 0, len(ch))
+	for p := range ch {
+		paths = append(paths, p)
+	}
+	sort.Strings(paths)
+
+	regression := map[string]bool{}
+	var lines, other, untested []string
+	changedMain := 0
+	for _, p := range paths {
+		f, ok := byPath[p]
+		switch {
+		case ok && strings.Contains(p, "src/main/"):
+			changedMain++
+			name := simpleName(p)
+			ts := referencing(tests, name, "")
+			users := referencing(main, name, p)
+			for _, t := range ts {
+				regression[t] = true
+			}
+			for _, u := range users {
+				for _, t := range referencing(tests, u, "") {
+					regression[t] = true
+				}
+			}
+			if len(ts) == 0 {
+				untested = append(untested, name)
+			}
+			lines = append(lines, fmt.Sprintf("  %s [%s] tests: %s | used by: %s", name, kindOf(f.text), short(ts, 6), short(users, 6)))
+		case ok && strings.Contains(p, "src/test/"):
+			regression[simpleName(p)] = true
+		default:
+			if c := otherCategory(p); c != "" {
+				other = append(other, fmt.Sprintf("  %s [%s]", p, c))
+			}
+		}
+	}
+	if changedMain == 0 && len(other) == 0 && len(regression) == 0 {
+		fmt.Println("no changes in sources")
+		return 0
+	}
+	fmt.Printf("changed: %d classes, %d without tests\n", changedMain, len(untested))
+	printLines(lines)
+	if len(other) > 0 {
+		fmt.Println("other changes:")
+		printLines(other)
+	}
+	if len(untested) > 0 {
+		fmt.Println("untested: " + strings.Join(untested, ", "))
+	}
+	reg := make([]string, 0, len(regression))
+	for t := range regression {
+		reg = append(reg, t)
+	}
+	sort.Strings(reg)
+	switch {
+	case len(reg) == 0:
+		fmt.Println("regression: no existing tests reference the change")
+	case len(reg) > 30:
+		fmt.Printf("regression: %d test classes; consider the full suite (sdd test)\n", len(reg))
+	default:
+		fmt.Printf("regression: sdd test %s\n", strings.Join(reg, ","))
+	}
+	return 0
+}
