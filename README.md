@@ -33,7 +33,7 @@ Claude Code with subagent support (`.claude/agents/`) and Python 3 with PyYAML (
 
 ## Limits
 
-- The reviewer is read-only by instruction, not by enforcement: it has `Bash` for `git diff` and targeted tests, so the restriction is a prompt rule.
+- The reviewer and the implementer have unrestricted `Bash`. The reviewer is read-only by instruction only (a prompt rule, not enforcement); the explorer is enforced read-only via `permissionMode: plan`.
 - Subagents cannot spawn subagents; only the main-session orchestrator delegates.
 - Model aliases depend on your harness.
 
