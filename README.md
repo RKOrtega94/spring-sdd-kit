@@ -21,15 +21,23 @@ Approving documents is never authorization to implement. Only one build/test run
 
 ## Install
 
-In the target project, tell Claude Code:
+In the target project run:
 
-> clone `<repo-url>` and follow INSTALL.md
+```
+npx github:RKOrtega94/sdd-orchestrator
+```
+
+It copies the kit to `.sdd-orchestrator/`. Then tell Claude Code:
+
+> follow .sdd-orchestrator/INSTALL.md
+
+(Without Node: clone this repo and tell Claude Code to follow INSTALL.md.)
 
 The agent asks which models, commands and options to use, renders the templates into `.claude/agents/`, and updates `CLAUDE.md` and `.claude/settings.json` with your consent.
 
 ## Requirements
 
-Claude Code with subagent support (`.claude/agents/`) and Python 3 with PyYAML (or any YAML parser) for the install validation step.
+Node 16.7+ for `npx` (optional), Claude Code with subagent support (`.claude/agents/`) and Python 3 with PyYAML (or any YAML parser) for the install validation step.
 
 ## Limits
 

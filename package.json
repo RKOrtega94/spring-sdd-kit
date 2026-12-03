@@ -1,0 +1,10 @@
+{
+  "name": "sdd-orchestrator",
+  "version": "0.1.0",
+  "description": "Spec-Driven Development multi-agent setup for Claude Code",
+  "license": "MIT",
+  "repository": "github:RKOrtega94/sdd-orchestrator",
+  "bin": { "sdd-orchestrator": "bin/cli.js" },
+  "files": ["bin", "templates", "INSTALL.md", "NOTICE"],
+  "engines": { "node": ">=16.7" }
+}
