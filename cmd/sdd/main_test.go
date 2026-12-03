@@ -1,6 +1,7 @@
 package main
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -14,7 +15,13 @@ func TestBuildErrorsMaven(t *testing.T) {
 [ERROR] /C:/proj/src/main/java/a/Foo.java:[12,5] cannot find symbol
 [ERROR]   symbol:   class Bar
 [ERROR] -> [Help 1]`
-	got := strings.Join(buildErrors(out, `C:\proj`), "\n")
+	root := "/proj" // Linux/macOS: Maven prints the plain absolute path
+	if runtime.GOOS == "windows" {
+		root = `C:\proj` // Windows: Maven prints /C:/proj/...
+	} else {
+		out = strings.ReplaceAll(out, "/C:/proj/", "/proj/")
+	}
+	got := strings.Join(buildErrors(out, root), "\n")
 	want := "src/main/java/a/Foo.java:[12,5] cannot find symbol\n  symbol:   class Bar\n  location: class a.Foo"
 	if got != want {
 		t.Fatalf("got:\n%s", got)
