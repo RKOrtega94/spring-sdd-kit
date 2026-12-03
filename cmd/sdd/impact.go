@@ -46,6 +46,10 @@ func parseZeroDiff(body string) map[string]*fileChange {
 			for i := start; i < start+count; i++ {
 				cur.lines[i] = true
 			}
+			if count == 0 { // pure deletion after line start: the lines around the gap carry the change
+				cur.lines[start] = start > 0
+				cur.lines[start+1] = true
+			}
 		}
 	}
 	return out

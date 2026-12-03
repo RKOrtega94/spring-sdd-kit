@@ -266,6 +266,15 @@ func mutants(args []string) int {
 		cmd = []string{"-B", "-q", "org.pitest:pitest-maven:mutationCoverage", "-DtargetClasses=" + strings.Join(classes, ","),
 			"-DoutputFormats=XML", "-DtimestampedReports=false"}
 		hint = "add org.pitest:pitest-maven with the pitest-junit5-plugin dependency"
+	} else if init, err := os.CreateTemp("", "sdd-*.gradle"); err == nil {
+		// Target only the changed classes; modules without them must not fail the build.
+		init.WriteString("allprojects { plugins.withId('info.solidsoft.pitest') { def p = extensions.getByName('pitest')\n" +
+			"  p.targetClasses.set(['" + strings.Join(classes, "','") + "'])\n" +
+			"  p.failWhenNoMutations.set(false); p.outputFormats.set(['XML']); p.timestampedReports.set(false)\n" +
+			"  tasks.matching { it.name == 'pitest' }.configureEach { outputs.upToDateWhen { false } } } }\n")
+		init.Close()
+		defer os.Remove(init.Name())
+		cmd = append(cmd, "-I", init.Name())
 	}
 	start := time.Now()
 	out, code := run(bin, cmd...)
@@ -276,6 +285,9 @@ func mutants(args []string) int {
 	}
 	var ms []mutation
 	for _, f := range findFiles(root(), "mutations.xml") {
+		if info, err := os.Stat(f); err != nil || info.ModTime().Before(start) {
+			continue // stale report from an earlier run
+		}
 		data, err := os.ReadFile(f)
 		if err != nil {
 			continue

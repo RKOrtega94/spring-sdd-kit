@@ -12,7 +12,7 @@ func TestParseZeroDiffAndRanges(t *testing.T) {
 	body := "diff --git a/src/main/java/a/X.java b/src/main/java/a/X.java\n--- a/src/main/java/a/X.java\n+++ b/src/main/java/a/X.java\n@@ -3 +3,2 @@\n-x\n+y\n+z\n@@ -10,2 +11,0 @@\n-gone\n-gone\n@@ -20 +20 @@ void m()\n-a\n+b\n--- a/Old.java\n+++ /dev/null\n"
 	ch := parseZeroDiff(body)
 	c := ch["src/main/java/a/X.java"]
-	if c == nil || !c.has(3) || !c.has(4) || !c.has(20) || c.has(11) || len(ch) != 1 {
+	if c == nil || !c.has(3) || !c.has(4) || !c.has(20) || !c.has(11) || !c.has(12) || c.has(13) || len(ch) != 1 {
 		t.Fatalf("got %+v", ch)
 	}
 	if got := ranges([]int{9, 3, 4, 5, 12, 13}); got != "3-5, 9, 12-13" {
