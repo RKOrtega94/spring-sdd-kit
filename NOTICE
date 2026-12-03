@@ -1,0 +1,6 @@
+sdd-orchestrator
+
+The reviewer checklist in templates/agents/sdd-reviewer.md (stages, severity
+levels, anti-noise rules, review checklist) is adapted from ECC
+(https://github.com/affaan-m/ECC), code-reviewer agent, licensed under the
+MIT License.

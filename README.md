@@ -1,0 +1,46 @@
+# sdd-orchestrator
+
+A reusable multi-agent setup for [Claude Code](https://claude.com/claude-code) that enforces Spec-Driven Development: `SPEC -> PLAN -> TASKS -> implement -> validate`. Four role-separated subagents plus doc templates, installable into any project.
+
+## Roles
+
+| Agent | Role | Writes files |
+|---|---|---|
+| `sdd-orchestrator` | Runs as the main session. Thinks, decides, delegates, owns architecture. | No |
+| `sdd-implementer` | Writes specs, code, tests, docs; runs build/test. | Yes |
+| `sdd-explorer` | Reads and reports with `path:line`. | No (plan mode) |
+| `sdd-reviewer` | Stage 1: spec compliance (each RF/CA has code and a proving test). Stage 2: quality and security. Verdict Approve / Warning / Block. | No |
+
+You choose the model of each agent at install time (or `inherit`).
+
+## Flow
+
+1. Discovery (explorer) -> 2. SPEC + PLAN (implementer writes, orchestrator reviews) -> **Gate A**: you approve SPEC and PLAN -> **Gate B**: you separately authorize implementation -> 3. Implement (implementer) -> 4. Review (reviewer; findings go back to the implementer) -> 5. Completion report.
+
+Approving documents is never authorization to implement. Only one build/test run happens at a time.
+
+## Install
+
+In the target project, tell Claude Code:
+
+> clone `<repo-url>` and follow INSTALL.md
+
+The agent asks which models, commands and options to use, renders the templates into `.claude/agents/`, and updates `CLAUDE.md` and `.claude/settings.json` with your consent.
+
+## Requirements
+
+Claude Code with subagent support (`.claude/agents/`) and Python 3 with PyYAML (or any YAML parser) for the install validation step.
+
+## Limits
+
+- The reviewer is read-only by instruction, not by enforcement: it has `Bash` for `git diff` and targeted tests, so the restriction is a prompt rule.
+- Subagents cannot spawn subagents; only the main-session orchestrator delegates.
+- Model aliases depend on your harness.
+
+## Layout
+
+`templates/agents/` agent files, `templates/CLAUDE.section.md`, `templates/docs/` (SDD, SPEC, PLAN, generic rules). Placeholders use `{{NAME}}`; see INSTALL.md.
+
+## License
+
+MIT. See LICENSE and NOTICE.
