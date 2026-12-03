@@ -1,6 +1,6 @@
-# sdd-orchestrator
+# spring-sdd-kit
 
-A reusable multi-agent setup for [Claude Code](https://claude.com/claude-code) that enforces Spec-Driven Development: `SPEC -> PLAN -> TASKS -> implement -> validate`. Four role-separated subagents plus doc templates, installable into any project.
+A reusable multi-agent setup for [Claude Code](https://claude.com/claude-code) that enforces Spec-Driven Development: `SPEC -> PLAN -> TASKS -> implement -> validate`. Four role-separated subagents plus doc templates, installable into any project. Java/Spring Boot first; other stacks work through the build/test commands you give at install.
 
 ## Roles
 
@@ -24,12 +24,12 @@ Approving documents is never authorization to implement. Only one build/test run
 In the target project run:
 
 ```
-npx github:RKOrtega94/sdd-orchestrator
+npx github:RKOrtega94/spring-sdd-kit
 ```
 
-It copies the kit to `.sdd-orchestrator/`. Then tell Claude Code:
+It copies the kit to `.spring-sdd-kit/`. Then tell Claude Code:
 
-> follow .sdd-orchestrator/INSTALL.md
+> follow .spring-sdd-kit/INSTALL.md
 
 (Without Node: clone this repo and tell Claude Code to follow INSTALL.md.)
 

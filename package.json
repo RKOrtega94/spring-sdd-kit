@@ -1,10 +1,10 @@
 {
-  "name": "sdd-orchestrator",
+  "name": "spring-sdd-kit",
   "version": "0.1.0",
-  "description": "Spec-Driven Development multi-agent setup for Claude Code",
+  "description": "Spec-Driven Development multi-agent kit for Claude Code, Java/Spring Boot first",
   "license": "MIT",
-  "repository": "github:RKOrtega94/sdd-orchestrator",
-  "bin": { "sdd-orchestrator": "bin/cli.js" },
+  "repository": "github:RKOrtega94/spring-sdd-kit",
+  "bin": { "spring-sdd-kit": "bin/cli.js" },
   "files": ["bin", "templates", "INSTALL.md", "NOTICE"],
   "engines": { "node": ">=16.7" }
 }

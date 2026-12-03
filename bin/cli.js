@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Copies the kit into <cwd>/.sdd-orchestrator/ so Claude Code can follow INSTALL.md.
+// Copies the kit into <cwd>/.spring-sdd-kit/ so Claude Code can follow INSTALL.md.
 // ponytail: no template rendering here; the install is an agent interview by design (see INSTALL.md).
 const fs = require('fs');
 const path = require('path');
 
 const src = path.join(__dirname, '..');
-const dest = path.join(process.cwd(), '.sdd-orchestrator');
+const dest = path.join(process.cwd(), '.spring-sdd-kit');
 
 if (fs.existsSync(dest) && !process.argv.includes('--force')) {
   console.error(`${dest} already exists. Re-run with --force to overwrite it.`);
@@ -17,4 +17,4 @@ for (const f of ['INSTALL.md', 'templates']) {
 console.log(`Kit copied to ${dest}
 
 Next, in this project, tell Claude Code:
-  follow .sdd-orchestrator/INSTALL.md`);
+  follow .spring-sdd-kit/INSTALL.md`);

@@ -3,7 +3,7 @@
 You are installing the SDD orchestrator setup into a TARGET project. Do not skip the questions: never pick models or commands silently. Use the user's language for the conversation.
 
 ## 1. Target
-- Confirm the target project root with the user (default: current working directory). Do not install into this repo. If this kit sits at `<target>/.sdd-orchestrator/` (copied by `npx`), the target is its parent folder.
+- Confirm the target project root with the user (default: current working directory). Do not install into this repo. If this kit sits at `<target>/.spring-sdd-kit/` (copied by `npx`), the target is its parent folder.
 - Check `.claude/agents/sdd-*.md` in the target. If any exist, list them and ask before overwriting each.
 
 ## 2. Models (ask the user)
@@ -34,7 +34,7 @@ Rendering is plain text substitution of the placeholders listed in this file. An
 ## 6. Finish
 Note for the user: `sdd-explorer` ships with `permissionMode: plan` (enforced read-only); the reviewer's read-only limit is by instruction only.
 
-If the kit was copied to `<target>/.sdd-orchestrator/`, delete that folder.
+If the kit was copied to `<target>/.spring-sdd-kit/`, delete that folder.
 
 Tell the user to restart the Claude Code session so the `agent` setting and the new subagents load.
 
@@ -42,4 +42,4 @@ Tell the user to restart the Claude Code session so the `agent` setting and the 
 Re-run steps 1-6 with the same answers (ask again only if the user wants changes). Show the diff of each agent file against the installed one and ask before overwriting local edits.
 
 ## Uninstall
-With the user's consent: delete `.claude/agents/sdd-*.md`; remove the `"agent": "sdd-orchestrator"` key from `.claude/settings.json` (keep the rest); remove the "Multi-agent SDD orchestration" section from `CLAUDE.md`. Leave `docs/` and feature documents in place unless the user asks otherwise. If the kit was copied to `<target>/.sdd-orchestrator/`, delete that folder. Tell the user to restart the session.
+With the user's consent: delete `.claude/agents/sdd-*.md`; remove the `"agent": "sdd-orchestrator"` key from `.claude/settings.json` (keep the rest); remove the "Multi-agent SDD orchestration" section from `CLAUDE.md`. Leave `docs/` and feature documents in place unless the user asks otherwise. If the kit was copied to `<target>/.spring-sdd-kit/`, delete that folder. Tell the user to restart the session.
