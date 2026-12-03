@@ -96,3 +96,19 @@ func TestCheckScan(t *testing.T) {
 		t.Fatalf("pom got %s", got)
 	}
 }
+
+func TestGroupFailures(t *testing.T) {
+	docker := &failure{Type: "java.lang.IllegalStateException", Message: "no Docker", Body: "x\n\tat org.testcontainers.X.y(X.java:1)"}
+	cases := []testCase{
+		{Name: "a", Class: "p.AIT", Error: docker},
+		{Name: "b", Class: "p.BIT", Error: docker},
+		{Name: "ok", Class: "p.C"},
+		{Name: "c", Class: "p.D", Failure: &failure{Type: "AssertionError", Message: "expected 1"}},
+	}
+	lines, n := groupFailures(cases)
+	got := strings.Join(lines, "\n")
+	want := "AIT#a: IllegalStateException: no Docker\n  same failure in 1 more: BIT#b\nD#c: AssertionError: expected 1"
+	if n != 3 || got != want {
+		t.Fatalf("n=%d\n%s", n, got)
+	}
+}

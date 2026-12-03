@@ -18,9 +18,15 @@ Sources: [SQL] https://docs.spring.io/spring-boot/reference/data/sql.html · [DA
 ## Entities
 - No-arg constructor (may be protected); class and persistent accessors not `final` (proxies). [HIB]
 - equals/hashCode: never on a generated id alone, because it changes on persist and breaks `Set` membership [HIB]. Common fixes (not from the docs): a natural/business key, or `id != null && id.equals(other.id)` with a class-constant hashCode.
-- `@ManyToOne` is EAGER by default: always set `fetch = FetchType.LAZY`. Almost all associations should be lazy; never `@ManyToMany(fetch = EAGER)`. [HIG]
-- Fix N+1 with a fetch join, `@EntityGraph(attributePaths = {...})` or batch fetching, not with EAGER. [HIG] [QM]
-- `@Version` on every entity updated concurrently; a primitive version cannot signal "new". [HIG] [PERSIST]
+- LAZY "is not the default for `@ManyToOne` associations, and must be specified explicitly"; "all associations should be set `fetch=LAZY`". Write `fetch = FetchType.LAZY` on `@OneToOne` too (the docs' own examples do). Never `@ManyToMany(fetch = EAGER)`. [HIG §5.6]
+- Lazy proxies used after the session ends throw `LazyInitializationException`: load what the caller needs inside the transaction (with open-in-view off). [HIG §5.6]
+- N+1: fix it with a join fetch in the query or an entity graph, not with EAGER. Batch fetching (`@BatchSize`, `hibernate.default_batch_fetch_size`, off by default) only mitigates it. [HIG §5.6, §8.5]
+- Entity graphs: a graph passed to `find()` is a load graph (adds to the mapping's eager associations); a fetch graph loads exactly the listed associations. [HIG §5.7]
+- A join fetch cannot be lazy. A collection join fetch combined with paging makes Hibernate paginate in memory (warning HHH90003004, known behavior, not from the fetched docs): page the root ids first, then fetch. [HIG §8.6]
+- Load many by id in one query (`findAllById`, Hibernate `findMultiple`), not in a loop. [HIG §5.4]
+- `@Version` on every entity updated concurrently ("for multiuser systems, optimistic locking is king"); a primitive version cannot signal "new". [HIG §8.16] [PERSIST]
+- On `OptimisticLockException` the persistence context holds stale data: let the transaction roll back and retry the whole unit of work (or report a 409), never continue with the same entities. [HIG §5.4]
+- Never set `@GeneratedValue` ids or `@Version` values by hand before persisting. [HIG §5.11]
 - `save()` persists when new (null id or null non-primitive `@Version`), otherwise merges. Assigned ids: implement `Persistable`. [PERSIST]
 - IDENTITY generation disables insert batching; prefer sequences where the DB supports them. [HIB]
 - Timestamps: `@CreationTimestamp`/`@UpdateTimestamp` or Spring Data auditing. Set `hibernate.jdbc.time_zone` (e.g. UTC). [HIB]
@@ -35,5 +41,6 @@ Sources: [SQL] https://docs.spring.io/spring-boot/reference/data/sql.html · [DA
 - Streams returned by repositories must be closed (try-with-resources). [SPEC]
 
 ## Locking and auditing
-- `@Lock(LockModeType...)` on query methods; redeclare CRUD methods to lock them. [LOCK]
+- `@Lock(LockModeType...)` on query methods; redeclare CRUD methods to lock them. `READ` is a synonym of `OPTIMISTIC`; `PESSIMISTIC_WRITE` is `select ... for update`. [LOCK] [HIG §8.16]
+- Never hold a pessimistic lock across a user interaction; set a lock timeout (`jakarta.persistence.lock.timeout` hint, or a Hibernate `Timeout` option). [HIG §5.4, §8.16]
 - Auditing: `@EnableJpaAuditing` + `@EntityListeners(AuditingEntityListener.class)`; `@CreatedBy`/`@LastModifiedBy` need an `AuditorAware` bean. [AUD]

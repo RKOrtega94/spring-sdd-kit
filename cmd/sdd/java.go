@@ -128,7 +128,7 @@ func reports(root string, start time.Time) []testCase {
 }
 
 // Stack frames from these packages are dropped; what is left points at project code.
-var frameworkFrame = regexp.MustCompile(`^at (java|javax|jdk|sun|com\.sun|jakarta|kotlin|kotlinx|junit|org\.junit|org\.opentest4j|org\.assertj|org\.hamcrest|org\.mockito|net\.bytebuddy|org\.springframework|org\.apache\.maven|org\.gradle|worker\.org\.gradle|reactor|io\.netty)\.`)
+var frameworkFrame = regexp.MustCompile(`^at (java|javax|jdk|sun|com\.sun|jakarta|kotlin|kotlinx|junit|org\.junit|org\.opentest4j|org\.assertj|org\.hamcrest|org\.mockito|net\.bytebuddy|org\.springframework|org\.apache\.maven|org\.gradle|worker\.org\.gradle|reactor|io\.netty|org\.testcontainers|com\.github\.dockerjava|org\.hibernate|com\.zaxxer|org\.flywaydb|io\.grpc)\.`)
 
 // describe renders one failure: header line, up to 3 message lines, the root cause and 3 project frames.
 func describe(c testCase, f *failure) []string {
@@ -163,6 +163,44 @@ func describe(c testCase, f *failure) []string {
 	return append(out, frames...)
 }
 
+// groupFailures describes each distinct failure once (same type and first message line) and lists the
+// other tests that hit it, so one root cause such as "no Docker" does not repeat per test.
+func groupFailures(cases []testCase) ([]string, int) {
+	type group struct {
+		first  []string
+		others []string
+	}
+	var order []string
+	groups := map[string]*group{}
+	n := 0
+	for _, c := range cases {
+		f := c.Failure
+		if f == nil {
+			f = c.Error
+		}
+		if f == nil {
+			continue
+		}
+		n++
+		key := f.Type + "|" + strings.SplitN(strings.TrimSpace(f.Message), "\n", 2)[0]
+		if g, ok := groups[key]; ok {
+			g.others = append(g.others, c.Class[strings.LastIndex(c.Class, ".")+1:]+"#"+strings.TrimSuffix(c.Name, "()"))
+			continue
+		}
+		groups[key] = &group{first: describe(c, f)}
+		order = append(order, key)
+	}
+	var out []string
+	for _, k := range order {
+		g := groups[k]
+		out = append(out, g.first...)
+		if len(g.others) > 0 {
+			out = append(out, fmt.Sprintf("  same failure in %d more: %s", len(g.others), short(g.others, 6)))
+		}
+	}
+	return out, n
+}
+
 func test(args []string) int {
 	kind, bin, err := detect()
 	if err != nil {
@@ -184,27 +222,23 @@ func test(args []string) int {
 		for _, f := range strings.Split(filter, ",") { // Maven takes the comma list as is
 			cmd = append(cmd, "--tests", strings.ReplaceAll(strings.TrimSpace(f), "#", "."))
 		}
+		// Multi-module builds: modules without a matching test would fail the build.
+		if init, err := os.CreateTemp("", "sdd-*.gradle"); err == nil {
+			init.WriteString("allprojects { tasks.withType(Test).configureEach { filter.failOnNoMatchingTests = false } }\n")
+			init.Close()
+			defer os.Remove(init.Name())
+			cmd = append(cmd, "-I", init.Name())
+		}
 	}
 	start := time.Now()
 	out, code := run(bin, cmd...)
 	cases := reports(root(), start)
 
-	var failed []string
+	failed, nFailed := groupFailures(cases)
 	skipped := 0
 	for _, c := range cases {
-		switch {
-		case c.Failure != nil:
-			failed = append(failed, describe(c, c.Failure)...)
-		case c.Error != nil:
-			failed = append(failed, describe(c, c.Error)...)
-		case c.Skipped != nil:
+		if c.Skipped != nil {
 			skipped++
-		}
-	}
-	nFailed := 0
-	for _, c := range cases {
-		if c.Failure != nil || c.Error != nil {
-			nFailed++
 		}
 	}
 	skip := ""

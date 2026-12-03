@@ -1,6 +1,6 @@
 {
   "name": "spring-sdd-kit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Spec-Driven Development multi-agent kit for Claude Code, Java/Spring Boot first",
   "license": "MIT",
   "repository": "github:RKOrtega94/spring-sdd-kit",

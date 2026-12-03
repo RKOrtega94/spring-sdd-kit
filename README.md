@@ -44,6 +44,8 @@ Optional Go binary that runs noisy tools and prints only what an agent needs.
 go install github.com/RKOrtega94/spring-sdd-kit/cmd/sdd@latest
 ```
 
+Without Go, download the binary for your platform from the [latest release](https://github.com/RKOrtega94/spring-sdd-kit/releases/latest) (`sdd-<os>-<arch>`, plus `checksums.txt`), rename it to `sdd` and put it on PATH.
+
 | Command | Output |
 |---|---|
 | `sdd build` | `OK build (gradle) 14.2s`, or only compiler errors as `file:line` + symbol/location |

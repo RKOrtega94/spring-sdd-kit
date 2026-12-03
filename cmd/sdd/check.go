@@ -42,10 +42,10 @@ var rules = []rule{
 	// Spring Boot 4
 	{"mockbean", "E", 4, extCode, regexp.MustCompile(`@(MockBean|SpyBean)\b|boot\.test\.mock\.mockito`), "removed in Boot 4; use @MockitoBean / @MockitoSpyBean (org.springframework.test.context.bean.override.mockito)"},
 	{"starter-web", "W", 4, extBuild, regexp.MustCompile(`spring-boot-starter-web(['"<:]|\s*$)`), "deprecated; use spring-boot-starter-webmvc"},
-	{"starter-oauth2", "E", 4, extBuild, regexp.MustCompile(`spring-boot-starter-oauth2-`), "renamed to spring-boot-starter-security-oauth2-*"},
-	{"starter-aop", "E", 4, extBuild, regexp.MustCompile(`spring-boot-starter-aop\b`), "renamed to spring-boot-starter-aspectj (only if you use AspectJ annotations)"},
+	{"starter-oauth2", "W", 4, extBuild, regexp.MustCompile(`spring-boot-starter-oauth2-`), "deprecated; renamed to spring-boot-starter-security-oauth2-*"},
+	{"starter-aop", "W", 4, extBuild, regexp.MustCompile(`spring-boot-starter-aop\b`), "deprecated; renamed to spring-boot-starter-aspectj (only if you use AspectJ annotations)"},
 	{"starter-undertow", "E", 4, extBuild, regexp.MustCompile(`spring-boot-starter-undertow`), "Undertow is removed; use Tomcat, Jetty or Reactor Netty"},
-	{"jpamodelgen", "E", 4, extBuild, regexp.MustCompile(`hibernate-jpamodelgen`), "use org.hibernate.orm:hibernate-processor"},
+	{"jpamodelgen", "W", 4, extBuild, regexp.MustCompile(`hibernate-jpamodelgen`), "use org.hibernate.orm:hibernate-processor"},
 	{"spring-nullable", "W", 4, extCode, regexp.MustCompile(`org\.springframework\.lang\.(Nullable|NonNull)`), "use org.jspecify.annotations.Nullable / NonNull"},
 	{"jackson-component", "E", 4, extCode, regexp.MustCompile(`@Json(Component|Mixin)\b`), "use @JacksonComponent / @JacksonMixin (Jackson 3)"},
 	{"jackson2-import", "W", 4, extCode, regexp.MustCompile(`import\s+com\.fasterxml\.jackson\.databind`), "Boot 4 prefers Jackson 3 (tools.jackson.*); Jackson 2 needs spring-boot-jackson2"},
@@ -144,11 +144,23 @@ func check() int {
 	}
 	errs := 0
 	var lines []string
+	shown, files := map[string]int{}, map[string]map[string]bool{}
 	for _, f := range found {
 		if f.sev == "E" {
 			errs++
 		}
-		lines = append(lines, fmt.Sprintf("%s:%d %s %s: %s", f.path, f.line, f.sev, f.id, f.fix))
+		if files[f.id] == nil {
+			files[f.id] = map[string]bool{}
+		}
+		files[f.id][f.path] = true
+		if shown[f.id]++; shown[f.id] <= 3 { // the fix is the same for every hit: 3 examples are enough
+			lines = append(lines, fmt.Sprintf("%s:%d %s %s: %s", f.path, f.line, f.sev, f.id, f.fix))
+		}
+	}
+	for id, n := range shown {
+		if n > 3 {
+			lines = append(lines, fmt.Sprintf("  +%d more %s in %d files", n-3, id, len(files[id])))
+		}
 	}
 	if len(found) == 0 {
 		fmt.Printf("OK check (%s)\n", version)
