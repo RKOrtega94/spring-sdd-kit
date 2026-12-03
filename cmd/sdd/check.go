@@ -1,0 +1,163 @@
+package main
+
+import (
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+// rule flags an API that is removed or discouraged. minBoot gates rules that only apply from that
+// Spring Boot major version. Sources: Spring Boot 4.0 migration guide, Spring Security 6/7 reference,
+// Spring Data JPA and Hibernate 7 docs (see templates/skills/spring-boot-4/references/).
+type rule struct {
+	id, severity string // severity: E (breaks on that version) or W (works but wrong)
+	minBoot      int
+	files        string // comma-separated extensions the rule applies to
+	re           *regexp.Regexp
+	fix          string
+}
+
+const (
+	extCode  = ".java,.kt,.groovy"
+	extBuild = ".xml,.gradle,.kts,.toml"
+	extProps = ".properties,.yml,.yaml"
+)
+
+var rules = []rule{
+	// Spring Security 6+ (Boot 3+)
+	{"security-adapter", "E", 3, extCode, regexp.MustCompile(`extends\s+WebSecurityConfigurerAdapter`), "removed; declare a @Bean SecurityFilterChain(HttpSecurity http)"},
+	{"security-ant-matchers", "E", 3, extCode, regexp.MustCompile(`\.(antMatchers|mvcMatchers|regexMatchers)\(`), "removed; use requestMatchers(...)"},
+	{"security-authorize-requests", "W", 3, extCode, regexp.MustCompile(`\.authorizeRequests\(`), "superseded; use authorizeHttpRequests(...)"},
+	{"security-global-method", "W", 3, extCode, regexp.MustCompile(`@EnableGlobalMethodSecurity`), "deprecated; use @EnableMethodSecurity"},
+	{"security-noop-encoder", "E", 3, extCode, regexp.MustCompile(`NoOpPasswordEncoder`), "insecure; use PasswordEncoderFactories.createDelegatingPasswordEncoder()"},
+	{"jakarta-namespace", "E", 3, extCode, regexp.MustCompile(`import\s+javax\.(persistence|validation|servlet|annotation\.PostConstruct|transaction\.Transactional)`), "Boot 3+ uses jakarta.*"},
+	{"jpa-eager", "W", 3, extCode, regexp.MustCompile(`FetchType\.EAGER`), "prefer LAZY plus a fetch join or @EntityGraph where needed (N+1 risk)"},
+	{"field-injection", "W", 3, extCode, regexp.MustCompile(`@Autowired\s+(private|protected|public)?\s*[\w<>,\s]+\s+\w+\s*;`), "use constructor injection (final field, single constructor, no @Autowired)"},
+	{"enable-webmvc", "W", 3, extCode, regexp.MustCompile(`@EnableWebMvc`), "turns off Boot's MVC auto-configuration; implement WebMvcConfigurer without it"},
+	{"ddl-auto", "W", 3, extProps, regexp.MustCompile(`ddl-auto\s*[:=]\s*(update|create|create-drop)\b`), "manage the schema with Flyway or Liquibase; use validate or none"},
+	// Spring Boot 4
+	{"mockbean", "E", 4, extCode, regexp.MustCompile(`@(MockBean|SpyBean)\b|boot\.test\.mock\.mockito`), "removed in Boot 4; use @MockitoBean / @MockitoSpyBean (org.springframework.test.context.bean.override.mockito)"},
+	{"starter-web", "W", 4, extBuild, regexp.MustCompile(`spring-boot-starter-web(['"<:]|\s*$)`), "deprecated; use spring-boot-starter-webmvc"},
+	{"starter-oauth2", "E", 4, extBuild, regexp.MustCompile(`spring-boot-starter-oauth2-`), "renamed to spring-boot-starter-security-oauth2-*"},
+	{"starter-aop", "E", 4, extBuild, regexp.MustCompile(`spring-boot-starter-aop\b`), "renamed to spring-boot-starter-aspectj (only if you use AspectJ annotations)"},
+	{"starter-undertow", "E", 4, extBuild, regexp.MustCompile(`spring-boot-starter-undertow`), "Undertow is removed; use Tomcat, Jetty or Reactor Netty"},
+	{"jpamodelgen", "E", 4, extBuild, regexp.MustCompile(`hibernate-jpamodelgen`), "use org.hibernate.orm:hibernate-processor"},
+	{"spring-nullable", "W", 4, extCode, regexp.MustCompile(`org\.springframework\.lang\.(Nullable|NonNull)`), "use org.jspecify.annotations.Nullable / NonNull"},
+	{"jackson-component", "E", 4, extCode, regexp.MustCompile(`@Json(Component|Mixin)\b`), "use @JacksonComponent / @JacksonMixin (Jackson 3)"},
+	{"jackson2-import", "W", 4, extCode, regexp.MustCompile(`import\s+com\.fasterxml\.jackson\.databind`), "Boot 4 prefers Jackson 3 (tools.jackson.*); Jackson 2 needs spring-boot-jackson2"},
+	{"jackson-props", "E", 4, extProps, regexp.MustCompile(`spring\.jackson\.(read|write)\.`), "moved to spring.jackson.json.read.* / spring.jackson.json.write.*"},
+	{"entityscan-package", "E", 4, extCode, regexp.MustCompile(`boot\.autoconfigure\.domain\.EntityScan`), "import org.springframework.boot.persistence.autoconfigure.EntityScan"},
+	{"webmvctest-package", "E", 4, extCode, regexp.MustCompile(`boot\.test\.autoconfigure\.web\.servlet\.`), "moved to org.springframework.boot.webmvc.test.autoconfigure"},
+	{"datajpatest-package", "E", 4, extCode, regexp.MustCompile(`boot\.test\.autoconfigure\.orm\.jpa\.`), "moved to org.springframework.boot.data.jpa.test.autoconfigure"},
+	{"testresttemplate", "W", 4, extCode, regexp.MustCompile(`boot\.test\.web\.client\.TestRestTemplate`), "prefer RestTestClient (@AutoConfigureRestTestClient); TestRestTemplate moved to org.springframework.boot.resttestclient"},
+	{"prop-dao-translation", "E", 4, extProps, regexp.MustCompile(`spring\.dao\.exceptiontranslation`), "renamed to spring.persistence.exceptiontranslation.enabled"},
+	{"prop-tracing", "E", 4, extProps, regexp.MustCompile(`management\.tracing\.enabled`), "renamed to management.tracing.export.enabled"},
+	{"prop-session-redis", "E", 4, extProps, regexp.MustCompile(`spring\.session\.redis\.`), "renamed to spring.session.data.redis.*"},
+}
+
+var bootVersion = []*regexp.Regexp{
+	regexp.MustCompile(`(?s)<artifactId>spring-boot-starter-parent</artifactId>\s*<version>(\d+)\.`),
+	regexp.MustCompile(`<spring-boot\.version>(\d+)\.`),
+	regexp.MustCompile(`org\.springframework\.boot['"]\)?\s+version\s+['"](\d+)\.`),
+	regexp.MustCompile(`(?m)^\s*(?:spring-?boot|springBoot)\s*=\s*['"](\d+)\.`),
+}
+
+// detectBoot returns the Spring Boot major version from the build files in dir, or 0 if unknown.
+func detectBoot(dir string) int {
+	for _, f := range []string{"pom.xml", "build.gradle", "build.gradle.kts", "gradle/libs.versions.toml"} {
+		data, err := os.ReadFile(filepath.Join(dir, f))
+		if err != nil {
+			continue
+		}
+		for _, re := range bootVersion {
+			if m := re.FindSubmatch(data); m != nil {
+				v, _ := strconv.Atoi(string(m[1]))
+				return v
+			}
+		}
+	}
+	return 0
+}
+
+func hasExt(list, ext string) bool { return ext != "" && strings.Contains(","+list+",", ","+ext+",") }
+
+type finding struct {
+	path, sev, id, fix string
+	line               int
+}
+
+// scan applies the rules for boot (0 = unknown, all rules) to the file contents.
+func scan(path, text string, boot int) []finding {
+	ext := filepath.Ext(path)
+	var out []finding
+	prev := ""
+	for i, l := range strings.Split(text, "\n") {
+		line := l
+		if strings.TrimSpace(prev) == "@Autowired" { // annotation on its own line, field below
+			line = "@Autowired " + l
+		}
+		prev = l
+		for _, r := range rules {
+			if (boot != 0 && boot < r.minBoot) || !hasExt(r.files, ext) || !r.re.MatchString(line) ||
+				(r.id == "field-injection" && strings.Contains(path, "src/test/")) { // test classes inject fields idiomatically
+				continue
+			}
+			out = append(out, finding{path, r.severity, r.id, r.fix, i + 1})
+		}
+	}
+	return out
+}
+
+func check() int {
+	root := root()
+	boot := detectBoot(root)
+	var found []finding
+	filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			switch d.Name() {
+			case ".git", "target", "build", "node_modules", ".gradle", ".idea", "out", ".spring-sdd-kit":
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !hasExt(extCode+","+extBuild+","+extProps, filepath.Ext(p)) {
+			return nil
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return nil
+		}
+		rel, _ := filepath.Rel(root, p)
+		found = append(found, scan(filepath.ToSlash(rel), string(data), boot)...)
+		return nil
+	})
+	version := "Spring Boot version unknown, all rules applied"
+	if boot != 0 {
+		version = fmt.Sprintf("Spring Boot %d", boot)
+	}
+	errs := 0
+	var lines []string
+	for _, f := range found {
+		if f.sev == "E" {
+			errs++
+		}
+		lines = append(lines, fmt.Sprintf("%s:%d %s %s: %s", f.path, f.line, f.sev, f.id, f.fix))
+	}
+	if len(found) == 0 {
+		fmt.Printf("OK check (%s)\n", version)
+		return 0
+	}
+	fmt.Printf("%s check: %d errors, %d warnings (%s)\n", map[bool]string{true: "FAIL", false: "WARN"}[errs > 0], errs, len(found)-errs, version)
+	printLines(capLines(lines, 60))
+	if errs > 0 {
+		return 1
+	}
+	return 0
+}

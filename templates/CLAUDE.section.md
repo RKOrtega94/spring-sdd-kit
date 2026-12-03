@@ -8,7 +8,7 @@ Agents live in `.claude/agents/`; the main session runs as `sdd-orchestrator` (`
 | `sdd-explorer` | {{EXPLORER_MODEL}} | explore/read/extract, strictly read-only | Read, Grep, Glob (`permissionMode: plan`) |
 | `sdd-reviewer` | {{REVIEWER_MODEL}} | review: spec compliance, then quality; reports findings, never edits | Read, Grep, Glob, Bash (git diff/log/status, targeted tests) |
 
-Extra tools granted at install time are listed in each agent file.
+Extra tools granted at install time are listed in each agent file. If `.claude/skills/spring-boot-4/` exists, that skill (Spring Boot 4 rules from the official docs) is preloaded in the implementer and reviewer. If `sdd` is on PATH, agents use `sdd build|test|diff|check` for compact output.
 
 Rules (complement the SDD workflow in `docs/SDD.md`):
 1. The orchestrator thinks, decides and coordinates; the implementer writes; the explorer reads; the reviewer reviews and never edits.

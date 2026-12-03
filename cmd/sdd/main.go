@@ -16,7 +16,8 @@ import (
 const usage = `usage: sdd <command> [args]
   build                   compile main and test sources (Maven or Gradle)
   test [Class[#method]]   run tests; print a pass count or only the failures
-  diff [git diff args]    compact diff without lockfiles or build output`
+  diff [git diff args]    compact diff without lockfiles or build output
+  check                   flag removed or discouraged Spring/Java APIs for the detected Boot version`
 
 func main() {
 	if len(os.Args) < 2 {
@@ -31,6 +32,8 @@ func main() {
 		code = test(os.Args[2:])
 	case "diff":
 		code = diff(os.Args[2:])
+	case "check":
+		code = check()
 	default:
 		fmt.Fprintln(os.Stderr, usage)
 		code = 2

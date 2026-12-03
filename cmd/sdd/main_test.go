@@ -73,3 +73,26 @@ func TestBuildErrorsJavacExcerpt(t *testing.T) {
 		t.Fatalf("got:\n%s", got)
 	}
 }
+
+func TestCheckScan(t *testing.T) {
+	java := "import org.springframework.boot.test.mock.mockito.MockBean;\nclass T {\n  @MockBean Foo foo;\n  @Autowired\n  private Bar bar;\n  @Autowired\n  public T(Baz b) {}\n}\n"
+	ids := func(fs []finding) string {
+		var s []string
+		for _, f := range fs {
+			s = append(s, f.id)
+		}
+		return strings.Join(s, ",")
+	}
+	if got := ids(scan("T.java", java, 4)); got != "mockbean,mockbean,field-injection" {
+		t.Fatalf("boot4 got %s", got)
+	}
+	if got := ids(scan("T.java", java, 3)); got != "field-injection" {
+		t.Fatalf("boot3 must skip Boot-4 rules, got %s", got)
+	}
+	if got := ids(scan("app.ts", "spring-boot-starter-web'", 4)); got != "" {
+		t.Fatalf(".ts must not match .kts rules, got %s", got)
+	}
+	if got := ids(scan("pom.xml", "<artifactId>spring-boot-starter-web</artifactId>\n<artifactId>spring-boot-starter-webmvc</artifactId>", 4)); got != "starter-web" {
+		t.Fatalf("pom got %s", got)
+	}
+}

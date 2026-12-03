@@ -48,8 +48,17 @@ go install github.com/RKOrtega94/spring-sdd-kit/cmd/sdd@latest
 | `sdd build` | `OK build (gradle) 14.2s`, or only compiler errors as `file:line` + symbol/location |
 | `sdd test [Class[#method]]` | `PASS 42 tests`, or each failure with its message and project-only stack frames |
 | `sdd diff [git diff args]` | per-file `+a -d`, untracked files, hunks with new-side line numbers; skips build output, lockfiles, generated code |
+| `sdd check` | `file:line E/W rule: fix` for removed or discouraged Spring/Java APIs (`@MockBean`, `WebSecurityConfigurerAdapter`, `starter-web`, `javax.*`...), gated by the detected Boot version; no tokens spent |
 
 Detects Maven or Gradle (wrapper first) in the current directory. Exit code is non-zero on failure.
+
+## Spring Boot 4 skill
+
+`templates/skills/spring-boot-4/` holds rules extracted from the official Spring Boot 4, Spring Security 7, Spring Data JPA and Hibernate 7 docs, each with its source. Popular community skills still teach Boot 3 habits (`@MockBean`, `starter-web`); this one corrects them. For Spring Boot projects the installer copies it to `.claude/skills/` and preloads it in the implementer and reviewer. `SKILL.md` stays short; the details in `references/` are read on demand.
+
+## Optional plugins
+
+The installer offers ponytail (simplest code), caveman (terse output), engram (memory) and graphify (code graph), and installs only what you pick. Use one memory tool and one code-graph tool.
 
 ## Requirements
 
