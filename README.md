@@ -1,22 +1,23 @@
 # spring-sdd-kit
 
-A reusable multi-agent setup for [Claude Code](https://claude.com/claude-code) that enforces Spec-Driven Development: `SPEC -> PLAN -> TASKS -> implement -> validate`. Five role-separated agents (QA on demand) plus doc templates, installable into any project. Java/Spring Boot first; other stacks work through the build/test commands you give at install.
+A reusable multi-agent setup for [Claude Code](https://claude.com/claude-code) that enforces Spec-Driven Development: `SPEC -> PLAN -> TASKS -> implement -> validate`. Six role-separated agents plus doc templates, installable into any project. Java/Spring Boot first; other stacks work through the build/test commands you give at install.
 
 ## Roles
 
 | Agent | Role | Writes files |
 |---|---|---|
 | `sdd-orchestrator` | Runs as the main session. Thinks, decides, delegates, owns architecture. | No |
-| `sdd-implementer` | Writes specs, code, tests, docs; runs build/test. | Yes |
+| `sdd-planner` | Drafts SPEC, PLAN and TASKS and verifies them against the code. Records an approval only when the orchestrator relays yours. | Only the feature folder |
+| `sdd-implementer` | Writes code, tests, technical docs; runs build/test; records TASKS status and evidence. | Yes |
 | `sdd-explorer` | Reads and reports with `path:line`. | No (plan mode) |
-| `sdd-reviewer` | Stage 1: spec compliance (each RF/CA has code and a proving test). Stage 2: quality and security. Verdict Approve / Warning / Block. | No |
-| `sdd-qa` | On demand. Scopes from the diff (`sdd impact`), writes tests for the changed behavior and its blast radius, runs them plus regression, measures changed-line coverage and mutants. Verdict Pass / Fail with reproductions. | Only `src/test/` |
+| `sdd-reviewer` | Stage 1: spec compliance (each RF/RNF/CA in scope has code and a proving test, or recorded evidence if it is manual or eval). Stage 2: quality and security. Verdict Approve / Warning / Block. | No |
+| `sdd-qa` | Runs when a feature's tasks are done and reviewed, or on demand. Scopes from the diff (`sdd impact`), writes tests for the changed behavior and its blast radius, runs them plus regression, measures changed-line coverage and mutants. Verdict Pass / Fail with reproductions. | Only `src/test/` |
 
 You choose the model of each agent at install time (or `inherit`).
 
 ## Flow
 
-1. Discovery (explorer) -> 2. SPEC + PLAN (implementer writes, orchestrator reviews) -> **Gate A**: you approve SPEC and PLAN -> **Gate B**: you separately authorize implementation -> 3. Implement (implementer) -> 4. Review (reviewer; findings go back to the implementer) -> 5. Completion report.
+1. Discovery (explorer) -> 2. SPEC (planner writes, orchestrator reviews, you approve) -> 3. PLAN + TASKS (same; **Gate A**: SPEC and PLAN approved) -> **Gate B**: you separately authorize implementation -> 4. Implement (implementer) -> 5. Review each task (reviewer; findings go back to the implementer) -> 6. QA, then a review of the whole feature (a later fix in production code repeats both) -> 7. Completion report. QA is optional for a small change without a feature folder.
 
 Approving documents is never authorization to implement. Only one build/test run happens at a time.
 
@@ -61,7 +62,7 @@ Detects Maven or Gradle (wrapper first) in the current directory. Exit code is n
 
 ## Spring Boot 4 skill
 
-`templates/skills/spring-boot-4/` holds rules extracted from the official Spring Boot 4, Spring Security 7, Spring Data JPA and Hibernate 7 docs, each with its source. Popular community skills still teach Boot 3 habits (`@MockBean`, `starter-web`); this one corrects them. For Spring Boot projects the installer copies it to `.claude/skills/` and preloads it in the implementer and reviewer. `SKILL.md` stays short; the details in `references/` are read on demand.
+`templates/skills/spring-boot-4/` holds rules extracted from the official Spring Boot 4, Spring Security 7, Spring Data JPA and Hibernate 7 docs, each with its source. Popular community skills still teach Boot 3 habits (`@MockBean`, `starter-web`); this one corrects them. For Spring Boot projects the installer copies it to `.claude/skills/` and preloads it in the implementer, reviewer and QA. `SKILL.md` stays short; the details in `references/` are read on demand.
 
 ## Optional plugins
 
@@ -74,12 +75,13 @@ Node 16.7+ for `npx` (optional), Claude Code with subagent support (`.claude/age
 ## Limits
 
 - The reviewer and the implementer have unrestricted `Bash`. The reviewer is read-only by instruction only (a prompt rule, not enforcement); the explorer is enforced read-only via `permissionMode: plan`.
-- Subagents cannot spawn subagents; only the main-session orchestrator delegates.
+- The planner's write limit (feature folder only) is also by instruction only.
+- The SDD subagents have no `Agent` tool; only the main-session orchestrator delegates.
 - Model aliases depend on your harness.
 
 ## Layout
 
-`templates/agents/` agent files, `templates/CLAUDE.section.md`, `templates/docs/` (SDD, SPEC, PLAN, generic rules). Placeholders use `{{NAME}}`; see INSTALL.md. `cmd/sdd/` is the Go CLI.
+`templates/agents/` agent files, `templates/CLAUDE.section.md`, `templates/docs/` (SDD, SPEC, PLAN, TASKS, generic rules). Placeholders use `{{NAME}}`; see INSTALL.md. `cmd/sdd/` is the Go CLI.
 
 ## License
 

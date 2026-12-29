@@ -84,12 +84,23 @@ or preservation of all state. Express outcomes, not technical mechanisms. -->
 | Error or excessive wait | [PENDING] |
 | No connection or interrupted connection | [PENDING] |
 | Unauthenticated or without permissions | [PENDING] |
+| Unknown property in the request body | [PENDING] |
+| Unlicensed or over a plan limit | [PENDING] |
+| Another user's or tenant's data | [PENDING] |
 | Duplicate request or retry (idempotency) | [PENDING] |
 | Concurrency or data conflict | [PENDING] |
 | External dependency down or slow | [PENDING] |
 | Other applicable points from the project guidelines | [PENDING] |
 
 **Guidelines that do not apply and why:** [PENDING]
+
+## Non-functional requirements
+
+<!-- Only measurable ones: latency, size, security, observability. If the feature
+calls an LLM, outputs are not deterministic: define the set of cases, the metric
+and the threshold, and the cost or tokens per request. State None if there are none. -->
+
+- **RNF-01:** [PENDING: metric and threshold]
 
 ## Request constraints
 
@@ -103,6 +114,7 @@ Do not turn an agent preference into a constraint. -->
 ## Acceptance criteria
 
 <!-- Observable outcomes that make it possible to decide whether each requirement is met.
+Each RF and RNF has at least one.
 Include the agreed alternative cases. Do not use "Works correctly".
 Repeat the format as needed. -->
 
@@ -115,17 +127,19 @@ Repeat the format as needed. -->
 The selection of tests, tools, commands and evidence is developed in PLAN.md.
 Do not mark criteria as passed during specification. -->
 
-| Criterion | Conditions and steps | Expected result |
-| --- | --- | --- |
-| CA-01 | [PENDING] | [PENDING] |
-| CA-02 | [PENDING] | [PENDING] |
+| Criterion | Type (unit, integration, e2e, eval, manual) | Conditions and steps | Expected result |
+| --- | --- | --- | --- |
+| CA-01 | [PENDING] | [PENDING] | [PENDING] |
+| CA-02 | [PENDING] | [PENDING] | [PENDING] |
 
 ## Pending decisions
 
 <!-- When resolving them, update the affected sections. Write None when
-no functional decisions or constraints remain to be decided. -->
+no functional decisions or constraints remain to be decided. Name the RF each one affects. -->
 
 - [PENDING]
+
+Ponytail: [what was cut or simplified | nothing to cut]
 
 <!-- BEFORE REQUESTING APPROVAL
 Check that the scope is agreed, the flows are coherent, the relevant points

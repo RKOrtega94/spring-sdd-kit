@@ -31,16 +31,8 @@ instructions remain authoritative.
 
 ## Write maintainable code
 
-- Follow the repository's architecture, naming, formatting, and established
-  patterns after checking that they apply to the current problem.
-- Prefer the simplest solution that meets the requirements. Avoid speculative
-  abstractions, unnecessary configuration, and premature optimization.
-- Keep responsibilities clear and functions focused. Reuse existing code when
-  its behavior fits; do not force unrelated behavior into a shared abstraction.
 - Do not hide errors with empty catch blocks, fabricated success results, or
   fallbacks that violate the specified behavior.
-- Comment on intent, constraints, and non-obvious decisions. Avoid comments
-  that merely repeat the code.
 - Remove dead code introduced by the change. Preserve unrelated user work.
 
 ## Use tools and dependencies deliberately

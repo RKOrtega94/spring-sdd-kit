@@ -6,8 +6,8 @@
 
 <!-- FOR THE PERSON
 Copy this template as PLAN.md next to the approved SPEC.md.
-This document defines the technical solution. Once reviewed, the agent can
-derive TASKS.md with tasks, dependencies and checks.
+This document defines the technical solution. TASKS.md is drafted together with
+it, with tasks, dependencies and checks.
 -->
 
 <!-- FOR THE AGENT
@@ -58,15 +58,21 @@ modularization outside the scope; mark the modules table as Not applicable. -->
 <!-- Distinguish what is reused, modified or created. New paths are proposals.
 Point out impact on shared models, contracts or components. -->
 
-| Component or path | Action | Change and responsibility | Related requirement |
-| --- | --- | --- | --- |
-| [PENDING] | [Reuse / modify / create] | [PENDING] | [RF-XX] |
+| Component or path | Layer | Action | Change and responsibility | Related requirement |
+| --- | --- | --- | --- | --- |
+| [PENDING] | [PENDING] | [Reuse / modify / create] | [PENDING] | [RF-XX / RNF-XX] |
 
 ## Data and contracts
 
 <!-- Complete only what applies. If a point does not apply, state the reason. -->
 
+- **Routes and request/response types:** [PENDING]
+- **Permission or explicit public route:** [PENDING]
 - **Input and output models and contracts:** [PENDING]
+- **User-facing messages and translations:** [PENDING]
+- **Events (SSE, WebSocket, messaging):** [PENDING]
+- **Ports and adapters between modules:** [PENDING]
+- **Impact on API consumers (generated clients, OpenAPI):** [PENDING]
 - **Identifiers, relationships and constraints:** [PENDING]
 - **Source of displayed data and transformations:** [PENDING]
 - **Persistence, queries and updates:** [PENDING]
@@ -76,12 +82,13 @@ Point out impact on shared models, contracts or components. -->
 ## State, operations and errors
 
 <!-- How the behaviors approved in the spec are implemented.
-Reference RF/CA and apply. -->
+Reference RF/RNF/CA and apply. -->
 
 - **API contract and versioning:** [PENDING]
 - **Transactions and consistency:** [PENDING]
 - **Execution, concurrency and cancellation of operations:** [PENDING]
-- **Errors, retries and duplicate prevention:** [PENDING]
+- **Errors, timeouts, retries and duplicate prevention:** [PENDING]
+- **Authorization and tenant isolation:** [PENDING]
 - **Other applicable considerations and their solution:** [PENDING]
 
 ## Dependencies and configuration
@@ -94,7 +101,7 @@ with the project and justify additions. Do not add dependencies by default. -->
 ## Validation strategy
 
 <!-- One row per spec criterion. Select the method able to demonstrate it:
-unit test, integration, UI or manual test. Not all need every method.
+the type set in the SPEC (unit, integration, e2e, eval or manual). Not all need every method.
 Identify existing tests and separate the proposed new ones. Include relevant regressions.
 An isolated screenshot does not prove persistence or the absence of network requests. -->
 
@@ -105,6 +112,8 @@ An isolated screenshot does not prove persistence or the absence of network requ
 
 **Regression checks:** [PENDING]
 
+**Affected architecture tests:** [PENDING, or none]
+
 **Verified commands to build and run tests:** [PENDING]
 
 **Integration tests and local environment:** [scenarios needing real infrastructure, and how to run them]
@@ -112,7 +121,7 @@ An isolated screenshot does not prove persistence or the absence of network requ
 **Environment limitations:** [what cannot be verified here and how it will remain pending]
 
 <!-- This section plans the validation. During implementation, record
-in TASKS.md or in the agreed validation report the real results and evidence.
+in TASKS.md the real results and evidence.
 Distinguish tests executed, failed, not executed and blocked.
 Compiling or having green tests does not replace reviewing the spec criteria. -->
 
@@ -133,11 +142,13 @@ Write None under pending decisions when they are resolved. -->
 - **Risks and agreed measures:** [PENDING]
 - **Pending decisions:** [PENDING]
 
+Ponytail: [what was cut or simplified | nothing to cut]
+
 <!-- BEFORE REQUESTING APPROVAL
 Check that the plan covers the requirements, respects the exclusions, reuses
 verified components and makes it possible to demonstrate all acceptance criteria.
 Resolve doubts and pending markers. If the spec changed, review its impact.
-After approving the plan, derive TASKS.md with IDs, dependencies, RF/CA references
-and checks. Do not mark a task as done without performing its validation;
+Check that TASKS.md, drafted together with this plan, matches it: IDs, dependencies,
+RF/RNF/CA references and checks. If the plan changes in review, update both. Do not mark a task as done without performing its validation;
 if it is blocked, record the reason.
 -->
