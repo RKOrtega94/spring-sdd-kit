@@ -30,6 +30,8 @@ func main() {
 	}
 	var code int
 	switch os.Args[1] {
+	case "help", "-h", "--help":
+		fmt.Println(usage)
 	case "build":
 		code = build()
 	case "test":

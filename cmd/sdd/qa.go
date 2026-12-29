@@ -23,7 +23,7 @@ func findFiles(root string, names ...string) []string {
 		}
 		if d.IsDir() {
 			switch d.Name() {
-			case ".git", "node_modules", ".gradle", ".idea", "src":
+			case ".git", "node_modules", ".gradle", ".idea", ".claude", "src":
 				return filepath.SkipDir
 			}
 			return nil
@@ -181,6 +181,9 @@ func coverage(args []string) int {
 		fmt.Printf("FAIL coverage (%s): no JaCoCo XML report found; %s (XML output enabled)\n", kind, hint)
 		return 1
 	}
+	if kind == "gradle" {
+		fmt.Println("note: Gradle keeps coverage of the last test run only; run all relevant tests in one sdd test")
+	}
 	covered, total, details := coverageSummary(ch, cov)
 	if total == 0 {
 		fmt.Println("coverage: no executable changed lines in the report")
@@ -218,8 +221,8 @@ func mutantKey(m mutation) string {
 // mutantSummary keeps mutants on changed lines; keyToPath maps report keys back to repo paths.
 func mutantSummary(ms []mutation, ch map[string]*fileChange) (killed int, open []string) {
 	keyToPath := map[string]string{}
-	for p := range ch {
-		if k := reportKey(p); k != "" {
+	for p, c := range ch {
+		if k := reportKey(p); k != "" && !c.deleted {
 			keyToPath[k] = p
 		}
 	}
@@ -250,8 +253,8 @@ func mutants(args []string) int {
 		return 2
 	}
 	var classes []string
-	for p := range ch {
-		if k := reportKey(p); k != "" {
+	for p, c := range ch {
+		if k := reportKey(p); k != "" && !c.deleted {
 			classes = append(classes, className(k)+"*")
 		}
 	}
@@ -263,8 +266,9 @@ func mutants(args []string) int {
 	cmd := []string{"-q", "--console=plain", "pitest"}
 	hint := "apply the info.solidsoft.pitest plugin with junit5PluginVersion set"
 	if kind == "maven" {
-		cmd = []string{"-B", "-q", "org.pitest:pitest-maven:mutationCoverage", "-DtargetClasses=" + strings.Join(classes, ","),
-			"-DoutputFormats=XML", "-DtimestampedReports=false"}
+		// test-compile puts sibling modules in the reactor, so they resolve without being installed.
+		cmd = []string{"-B", "-q", "test-compile", "org.pitest:pitest-maven:mutationCoverage", "-DtargetClasses=" + strings.Join(classes, ","),
+			"-DoutputFormats=XML", "-DtimestampedReports=false", "-DfailWhenNoMutations=false"}
 		hint = "add org.pitest:pitest-maven with the pitest-junit5-plugin dependency"
 	} else if init, err := os.CreateTemp("", "sdd-*.gradle"); err == nil {
 		// Target only the changed classes; modules without them must not fail the build.
@@ -342,8 +346,8 @@ func proto(args []string) int {
 		}
 		ch, _ := changes(diffArgs)
 		lint := []string{"lint"}
-		for p := range ch {
-			if strings.HasSuffix(p, ".proto") {
+		for p, c := range ch {
+			if strings.HasSuffix(p, ".proto") && !c.deleted {
 				lint = append(lint, "--path", p)
 			}
 		}

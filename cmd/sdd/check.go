@@ -61,6 +61,8 @@ var rules = []rule{
 
 var bootVersion = []*regexp.Regexp{
 	regexp.MustCompile(`(?s)<artifactId>spring-boot-starter-parent</artifactId>\s*<version>(\d+)\.`),
+	regexp.MustCompile(`<artifactId>spring-boot-dependencies</artifactId>\s*<version>(\d+)\.`),
+	regexp.MustCompile(`spring-boot-dependencies:(\d+)\.`),
 	regexp.MustCompile(`<spring-boot\.version>(\d+)\.`),
 	regexp.MustCompile(`org\.springframework\.boot['"]\)?\s+version\s+['"](\d+)\.`),
 	regexp.MustCompile(`(?m)^\s*(?:spring-?boot|springBoot)\s*=\s*['"](\d+)\.`),
@@ -90,9 +92,75 @@ type finding struct {
 	line               int
 }
 
-// scan applies the rules for boot (0 = unknown, all rules) to the file contents.
+var (
+	// Strings are matched too, so that "http://x" is not taken for a comment.
+	codeComment = regexp.MustCompile(`(?s)""".*?"""|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|//[^\n]*|/\*.*?\*/`)
+	xmlComment  = regexp.MustCompile(`(?s)<!--.*?-->`)
+	yamlKey     = regexp.MustCompile(`^(\s*)["']?([\w.\-\[\]]+)["']?\s*:(?:\s|$)`)
+)
+
+// stripComments blanks comments and keeps the line numbers.
+func stripComments(ext, text string) string {
+	blank := func(m string) string { return strings.Repeat("\n", strings.Count(m, "\n")) }
+	switch ext {
+	case ".java", ".kt", ".groovy", ".gradle", ".kts":
+		return codeComment.ReplaceAllStringFunc(text, func(m string) string {
+			if m[0] == '/' {
+				return blank(m)
+			}
+			return m
+		})
+	case ".xml":
+		return xmlComment.ReplaceAllStringFunc(text, blank)
+	}
+	lines := strings.Split(text, "\n") // properties, YAML, TOML
+	for i, l := range lines {
+		if strings.HasPrefix(strings.TrimSpace(l), "#") {
+			lines[i] = ""
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// flattenYAML writes each key with its parents ("spring.jackson.read.x: true"), one output line per
+// input line, so the property rules also match nested YAML.
+func flattenYAML(text string) string {
+	type level struct {
+		indent int
+		key    string
+	}
+	var stack []level
+	lines := strings.Split(text, "\n")
+	for i, l := range lines {
+		if strings.HasPrefix(l, "---") {
+			stack = nil
+			continue
+		}
+		m := yamlKey.FindStringSubmatch(l)
+		if m == nil {
+			continue
+		}
+		for len(stack) > 0 && stack[len(stack)-1].indent >= len(m[1]) {
+			stack = stack[:len(stack)-1]
+		}
+		prefix := ""
+		for _, s := range stack {
+			prefix += s.key + "."
+		}
+		stack = append(stack, level{len(m[1]), m[2]})
+		lines[i] = prefix + strings.TrimSpace(l)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// scan applies the rules for boot to the file contents. With boot 0 (unknown) all rules apply, but
+// those of Boot 4 only warn: the API may be valid in this project.
 func scan(path, text string, boot int) []finding {
 	ext := filepath.Ext(path)
+	text = stripComments(ext, text)
+	if ext == ".yml" || ext == ".yaml" {
+		text = flattenYAML(text)
+	}
 	var out []finding
 	prev := ""
 	for i, l := range strings.Split(text, "\n") {
@@ -106,7 +174,11 @@ func scan(path, text string, boot int) []finding {
 				(r.id == "field-injection" && strings.Contains(path, "src/test/")) { // test classes inject fields idiomatically
 				continue
 			}
-			out = append(out, finding{path, r.severity, r.id, r.fix, i + 1})
+			sev := r.severity
+			if boot == 0 && r.minBoot > 3 {
+				sev = "W"
+			}
+			out = append(out, finding{path, sev, r.id, r.fix, i + 1})
 		}
 	}
 	return out
@@ -122,7 +194,7 @@ func check() int {
 		}
 		if d.IsDir() {
 			switch d.Name() {
-			case ".git", "target", "build", "node_modules", ".gradle", ".idea", "out", ".spring-sdd-kit":
+			case ".git", "target", "build", "node_modules", ".gradle", ".idea", "out", ".claude", ".spring-sdd-kit":
 				return filepath.SkipDir
 			}
 			return nil

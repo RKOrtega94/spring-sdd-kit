@@ -12,6 +12,7 @@ if (fs.existsSync(dest) && !process.argv.includes('--force')) {
   process.exit(1);
 }
 for (const f of ['INSTALL.md', 'templates']) {
+  fs.rmSync(path.join(dest, f), { recursive: true, force: true }); // no leftovers from an older version
   fs.cpSync(path.join(src, f), path.join(dest, f), { recursive: true, force: true });
 }
 console.log(`Kit copied to ${dest}

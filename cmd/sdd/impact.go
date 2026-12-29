@@ -11,10 +11,11 @@ import (
 	"strings"
 )
 
-// fileChange is the set of new-side lines a diff touches; all marks untracked or new files.
+// fileChange is the set of new-side lines a diff touches; all marks untracked files, deleted the paths
+// that no longer exist (removed or renamed away).
 type fileChange struct {
-	all   bool
-	lines map[int]bool
+	all, deleted bool
+	lines        map[int]bool
 }
 
 func (c *fileChange) has(n int) bool { return c.all || c.lines[n] }
@@ -25,15 +26,26 @@ var hunkHeader = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@`)
 func parseZeroDiff(body string) map[string]*fileChange {
 	out := map[string]*fileChange{}
 	var cur *fileChange
+	oldPath, header := "", true // header: "--- " and "+++ " are paths, not changed lines
 	for _, l := range strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n") {
 		switch {
-		case strings.HasPrefix(l, "+++ "):
-			cur = nil
-			if p := l[4:]; p != "/dev/null" {
-				cur = &fileChange{lines: map[int]bool{}}
-				out[strings.TrimPrefix(p, "b/")] = cur
+		case strings.HasPrefix(l, "diff --git "):
+			cur, header = nil, true
+		case header && strings.HasPrefix(l, "rename from "):
+			out[strings.TrimPrefix(l, "rename from ")] = &fileChange{deleted: true}
+		case header && strings.HasPrefix(l, "rename to "):
+			out[strings.TrimPrefix(l, "rename to ")] = &fileChange{lines: map[int]bool{}}
+		case header && strings.HasPrefix(l, "--- "):
+			oldPath = headerPath(l, "a/")
+		case header && strings.HasPrefix(l, "+++ "):
+			if l[4:] == "/dev/null" {
+				out[oldPath] = &fileChange{deleted: true}
+				continue
 			}
+			cur = &fileChange{lines: map[int]bool{}}
+			out[headerPath(l, "b/")] = cur
 		case cur != nil && strings.HasPrefix(l, "@@ "):
+			header = false
 			m := hunkHeader.FindStringSubmatch(l)
 			if m == nil {
 				continue
@@ -55,17 +67,18 @@ func parseZeroDiff(body string) map[string]*fileChange {
 	return out
 }
 
-// changes returns the changed lines for the given git diff args; with no args the working tree,
-// where untracked files count as fully changed.
+// changes returns the changed lines for the given git diff args; with no args, the working tree
+// against HEAD. Untracked files count as fully changed whenever the working tree is compared.
 func changes(args []string) (map[string]*fileChange, error) {
-	body, code := git(append(append([]string{"diff", "--relative", "-U0", "--no-color", "--no-ext-diff"}, args...), "--", ".")...)
+	opts, paths, worktree := diffArgs(args)
+	cmd := append([]string{"diff", "--relative", "-U0", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/"}, opts...)
+	body, code := git(append(append(cmd, "--"), paths...)...)
 	if code != 0 {
 		return nil, fmt.Errorf("git diff failed: %s", strings.TrimSpace(body))
 	}
 	out := parseZeroDiff(body)
-	if len(args) == 0 {
-		untracked, _ := git("ls-files", "--others", "--exclude-standard", "--", ".")
-		for _, f := range strings.Fields(untracked) {
+	if worktree {
+		for _, f := range untrackedFiles(paths) {
 			out[f] = &fileChange{all: true}
 		}
 	}
@@ -98,7 +111,7 @@ func sources(root string) (main, tests []srcFile) {
 		}
 		if d.IsDir() {
 			switch d.Name() {
-			case ".git", "target", "build", "node_modules", ".gradle", ".idea", "out":
+			case ".git", "target", "build", "node_modules", ".gradle", ".idea", "out", ".claude":
 				return filepath.SkipDir
 			}
 			return nil
@@ -211,8 +224,9 @@ func impact(args []string) int {
 	changedMain := 0
 	for _, p := range paths {
 		f, ok := byPath[p]
+		gone := ch[p].deleted && (strings.HasSuffix(p, ".java") || strings.HasSuffix(p, ".kt"))
 		switch {
-		case ok && strings.Contains(p, "src/main/"):
+		case ok && strings.Contains(p, "src/main/"), gone && strings.Contains(p, "src/main/"):
 			changedMain++
 			name := simpleName(p)
 			ts := referencing(tests, name, "")
@@ -225,12 +239,18 @@ func impact(args []string) int {
 					regression[t] = true
 				}
 			}
-			if len(ts) == 0 {
+			kind := "deleted"
+			if !gone {
+				kind = kindOf(f.text)
+			}
+			if len(ts) == 0 && !gone {
 				untested = append(untested, name)
 			}
-			lines = append(lines, fmt.Sprintf("  %s [%s] tests: %s | used by: %s", name, kindOf(f.text), short(ts, 6), short(users, 6)))
+			lines = append(lines, fmt.Sprintf("  %s [%s] tests: %s | used by: %s", name, kind, short(ts, 6), short(users, 6)))
 		case ok && strings.Contains(p, "src/test/"):
 			regression[simpleName(p)] = true
+		case gone && strings.Contains(p, "src/test/"):
+			other = append(other, fmt.Sprintf("  %s [deleted test]", p))
 		default:
 			if c := otherCategory(p); c != "" {
 				other = append(other, fmt.Sprintf("  %s [%s]", p, c))

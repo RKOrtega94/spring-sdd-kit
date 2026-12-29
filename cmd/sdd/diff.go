@@ -15,33 +15,24 @@ var excludes = []string{
 }
 
 func diff(args []string) int {
-	spec := append([]string{}, args...)
-	hasSep := false
-	for _, a := range args {
-		if a == "--" {
-			hasSep = true
-		}
-	}
-	if !hasSep {
-		spec = append(spec, "--", ".")
-	}
-	spec = append(spec, excludes...)
+	opts, paths, worktree := diffArgs(args)
+	paths = append(paths, excludes...)
+	spec := append(append(opts, "--"), paths...)
 
 	stat, code := git(append([]string{"diff", "--numstat"}, spec...)...)
 	if code != 0 {
 		fmt.Print(stat)
 		return code
 	}
-	body, code := git(append([]string{"diff", "-U1", "--no-color", "--no-ext-diff"}, spec...)...)
+	body, code := git(append([]string{"diff", "-U1", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/"}, spec...)...)
 	if code != 0 {
 		fmt.Print(body)
 		return code
 	}
 	header, files := summarize(stat)
 	var untracked []string
-	if len(args) == 0 { // working tree: new files are invisible to git diff
-		out, _ := git(append([]string{"ls-files", "--others", "--exclude-standard", "--", "."}, excludes...)...)
-		untracked = strings.Fields(out)
+	if worktree { // new files are invisible to git diff
+		untracked = untrackedFiles(paths)
 	}
 	if len(files) == 0 && len(untracked) == 0 {
 		fmt.Println("no changes")
@@ -59,9 +50,55 @@ func diff(args []string) int {
 	return 0
 }
 
+// emptyTree is the base for a repository without commits.
+const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+// diffArgs splits git diff arguments into options (with the revisions) and paths. Without a revision
+// it compares with HEAD, so staged changes count too. worktree says whether the working tree is one
+// side of the diff, so untracked files belong to the change.
+func diffArgs(args []string) (opts, paths []string, worktree bool) {
+	revs, cached, ranged := 0, false, false
+	for i, a := range args {
+		if a == "--" {
+			paths = append(paths, args[i+1:]...)
+			break
+		}
+		if strings.HasPrefix(a, "-") {
+			cached = cached || a == "--cached" || a == "--staged"
+		} else if _, code := git("rev-parse", "-q", "--verify", a+"^{commit}"); code == 0 {
+			revs++
+		} else if exists(a) {
+			paths = append(paths, a)
+			continue
+		} else if strings.Contains(a, "..") || strings.Contains(a, "^!") {
+			ranged = true
+		}
+		opts = append(opts, a) // anything unknown goes to git, which reports the error
+	}
+	if revs == 0 && !cached && !ranged {
+		base := "HEAD"
+		if _, code := git("rev-parse", "-q", "--verify", "HEAD"); code != 0 {
+			base = emptyTree
+		}
+		opts = append(opts, base)
+	}
+	if len(paths) == 0 {
+		paths = []string{"."}
+	}
+	return opts, paths, revs < 2 && !cached && !ranged
+}
+
+func untrackedFiles(paths []string) []string {
+	out, code := git(append([]string{"ls-files", "-z", "--others", "--exclude-standard", "--"}, paths...)...)
+	if code != 0 {
+		return nil
+	}
+	return strings.FieldsFunc(out, func(r rune) bool { return r == 0 })
+}
+
 // git returns stdout only, so warnings such as CRLF notices stay out of the result.
 func git(args ...string) (string, int) {
-	cmd := exec.Command("git", args...)
+	cmd := exec.Command("git", append([]string{"-c", "core.quotePath=false"}, args...)...)
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -97,6 +134,11 @@ func summarize(numstat string) (string, []string) {
 	return fmt.Sprintf("%d files +%d -%d", len(files), add, del), files
 }
 
+// headerPath reads the path of a "--- a/x" or "+++ b/x" line; git ends it with a tab if it has spaces.
+func headerPath(l, prefix string) string {
+	return strings.TrimPrefix(strings.TrimSuffix(l[4:], "\t"), prefix)
+}
+
 // compactDiff keeps hunks but drops git headers and the bodies of deleted files.
 func compactDiff(body string) string {
 	var b strings.Builder
@@ -106,13 +148,13 @@ func compactDiff(body string) string {
 		case strings.HasPrefix(l, "diff --git "):
 			deleted, header = false, true
 		case header && strings.HasPrefix(l, "--- "):
-			oldPath = strings.TrimPrefix(l[4:], "a/")
+			oldPath = headerPath(l, "a/")
 		case header && strings.HasPrefix(l, "+++ "):
 			if l[4:] == "/dev/null" {
 				deleted = true
 				fmt.Fprintf(&b, "## %s (deleted)\n", oldPath)
 			} else {
-				fmt.Fprintf(&b, "## %s\n", strings.TrimPrefix(l[4:], "b/"))
+				fmt.Fprintf(&b, "## %s\n", headerPath(l, "b/"))
 			}
 		case deleted, header && !strings.HasPrefix(l, "@@ "), strings.HasPrefix(l, `\ No newline`):
 			// git metadata (index, modes, renames, "Binary files") or a deleted file's body

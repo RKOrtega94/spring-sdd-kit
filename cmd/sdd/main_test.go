@@ -81,6 +81,15 @@ func TestBuildErrorsJavacExcerpt(t *testing.T) {
 	}
 }
 
+func TestBuildErrorsDropsToolStackFrames(t *testing.T) {
+	out := "[ERROR] The forked VM terminated without properly saying goodbye.\n[ERROR] Crashed tests:\n[ERROR] c.CoreTest\n[ERROR] \tat org.apache.Fork.run(Fork.java:643)\n\tat java.base/java.lang.Method.invoke(Method.java:580)\n"
+	got := strings.Join(buildErrors(out, "/p"), "\n")
+	want := "[ERROR] The forked VM terminated without properly saying goodbye.\n[ERROR] Crashed tests:\n[ERROR] c.CoreTest"
+	if got != want {
+		t.Fatalf("got:\n%s", got)
+	}
+}
+
 func TestCheckScan(t *testing.T) {
 	java := "import org.springframework.boot.test.mock.mockito.MockBean;\nclass T {\n  @MockBean Foo foo;\n  @Autowired\n  private Bar bar;\n  @Autowired\n  public T(Baz b) {}\n}\n"
 	ids := func(fs []finding) string {
@@ -95,6 +104,18 @@ func TestCheckScan(t *testing.T) {
 	}
 	if got := ids(scan("T.java", java, 3)); got != "field-injection" {
 		t.Fatalf("boot3 must skip Boot-4 rules, got %s", got)
+	}
+	fs := scan("T.java", "@MockBean Foo foo;", 0)
+	if len(fs) != 1 || fs[0].sev != "W" {
+		t.Fatalf("unknown Boot version must only warn about Boot 4 rules, got %+v", fs)
+	}
+	fs = scan("application.yml", "spring:\n  # note\n  jackson:\n    read:\n      x: true\n  jpa.hibernate:\n    ddl-auto: update\nmanagement:\n  tracing:\n    export:\n      enabled: true\n", 4)
+	if ids(fs) != "jackson-props,ddl-auto" || fs[0].line != 5 {
+		t.Fatalf("nested yaml got %+v", fs)
+	}
+	fs = scan("A.java", "// NoOpPasswordEncoder\n/* @EnableWebMvc\n */ String u = \"http://x\"; NoOpPasswordEncoder e;\n", 4)
+	if ids(fs) != "security-noop-encoder" || fs[0].line != 3 {
+		t.Fatalf("comments got %+v", fs)
 	}
 	if got := ids(scan("app.ts", "spring-boot-starter-web'", 4)); got != "" {
 		t.Fatalf(".ts must not match .kts rules, got %s", got)

@@ -18,14 +18,16 @@ var (
 	srcLoc = regexp.MustCompile(`\.(java|kt|kts|groovy|scala):(\[\d+,\d+\]|\d+)`)
 	// Detail lines javac prints under an error; source excerpts and carets are dropped.
 	detail = regexp.MustCompile(`^\s+(symbol|location|required|found|reason)\s*:`)
+	// Stack frames of the build tool itself; "(ForkStarter.java:643)" would pass for a source location.
+	stackFrame = regexp.MustCompile(`(?m)^(\[ERROR\])?[ \t]*at \S+\(.*\)[ \t]*\r?\n?`)
 	// Tool boilerplate that never helps diagnose anything.
-	noise = regexp.MustCompile(`\[Help \d\]|full stack trace|re-run Maven|Re-run Maven|Run with --|Get more help|For more information|https?://|^\s*\[ERROR\]\s*$|^\s*$`)
+	noise = regexp.MustCompile(`\[Help \d\]|Command was |full stack trace|re-run Maven|Re-run Maven|Run with --|Get more help|For more information|https?://|^\s*\[ERROR\]\s*$|^\s*$`)
 )
 
 // buildErrors keeps compiler diagnostics (deduplicated, project-relative); if none are recognised
 // it falls back to the tail of the output without boilerplate.
 func buildErrors(out, root string) []string {
-	out = relPaths(out, root)
+	out = stackFrame.ReplaceAllString(relPaths(out, root), "")
 	var keep []string
 	seen := map[string]bool{}
 	inError, excerpt := false, 0
@@ -97,7 +99,7 @@ func reports(root string, start time.Time) []testCase {
 		}
 		if d.IsDir() {
 			switch d.Name() {
-			case ".git", "node_modules", ".gradle", ".idea", "src":
+			case ".git", "node_modules", ".gradle", ".idea", ".claude", "src":
 				return filepath.SkipDir
 			}
 			return nil
@@ -212,9 +214,11 @@ func test(args []string) int {
 		filter = args[0]
 	}
 	// cleanTest: an up-to-date test task writes no fresh reports, so it would read as "no tests".
-	cmd := []string{"-q", "--console=plain", "cleanTest", "test"}
+	// --continue: report the failures of every module, not only the first.
+	cmd := []string{"-q", "--console=plain", "--continue", "cleanTest", "test"}
 	if kind == "maven" {
-		cmd = []string{"-B", "-q", "test"}
+		// Not --fail-at-end: it skips the modules that depend on the one that failed.
+		cmd = []string{"-B", "-q", "test", "-Dmaven.test.failure.ignore=true"}
 		if filter != "" {
 			cmd = append(cmd, "-Dtest="+filter, "-Dsurefire.failIfNoSpecifiedTests=false")
 		}
@@ -232,6 +236,10 @@ func test(args []string) int {
 	}
 	start := time.Now()
 	out, code := run(bin, cmd...)
+	// failure.ignore also hides a crashed test JVM with Surefire 2.x: no report, exit 0, only this line.
+	if kind == "maven" && code == 0 && strings.Contains(out, "for the individual test results") {
+		code = 1
+	}
 	cases := reports(root(), start)
 
 	failed, nFailed := groupFailures(cases)

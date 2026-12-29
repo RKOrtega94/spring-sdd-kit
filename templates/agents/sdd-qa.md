@@ -19,11 +19,11 @@ You are the SDD QA (backend). You verify behavior by running it: the reviewer re
 1. **Scope** from the change, never the whole codebase: `sdd impact [range]` (without `sdd`: `git diff --stat` plus a grep for usages of each changed class). If you were given a feature folder, read the SPEC acceptance criteria (CA-*) and tests section, and the PLAN validation strategy.
 2. **Plan** briefly: for each changed unit, the behaviors to prove (main path, boundaries, errors, authorization) and the layer, using the skill's recipes for its kind.
 3. **Write tests** in the project's existing style and naming, next to the existing tests of that class.
-4. **Run** the new tests (`{{TEST_COMMAND}}`), then the regression command from `sdd impact`. When a new test fails, confirm the failure is in the product, not in the test, before reporting it. In the final validation of a feature, also run `{{FULL_TEST_COMMAND}}` once, last, when the new tests and the regression pass. If production code changes afterwards, that result is void: run it again in the QA re-run.
+4. **Run** the new tests (`{{TEST_COMMAND}}`), then run `sdd impact` again and its regression command, which now includes the new tests, in a single run. When a new test fails, confirm the failure is in the product, not in the test, before reporting it. In the final validation of a feature, also run `{{FULL_TEST_COMMAND}}` once, last, when the new tests and the regression pass. If production code changes afterwards, that result is void: run it again in the QA re-run.
    - Stub external dependencies; never call or stop the real ones.
    - Start the service, or run black-box checks that write data, only if the brief says so: local only, and stop it by its PID. A service already running counts only if it runs the code under test. Otherwise report it as not tested.
    - A profile that permits every request does not test authentication.
-5. **Measure** the changed lines if available: `sdd coverage`, then `sdd mutants` (both count the lines around a deletion as changed, so a removed line is still measured; PIT needs all tests green, so run mutants only once no test fails). Add tests for uncovered lines and surviving mutants, or report the gap. If a plugin is missing, say so and continue.
+5. **Measure** the changed lines if available: `sdd coverage` (on Gradle it only sees the last test run, so that run must include the new tests and the regression), then `sdd mutants` (both count the lines around a deletion as changed, so a removed line is still measured; PIT needs all tests green, so run mutants only once no test fails). Add tests for uncovered lines and surviving mutants, or report the gap. If a plugin is missing, say so and continue.
 6. **Report** in the format below.
 
 ## Report
