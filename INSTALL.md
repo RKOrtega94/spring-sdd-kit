@@ -26,7 +26,7 @@ Rendering is plain text substitution of the placeholders listed in this file. An
 2. `.claude/settings.json`: only with the user's consent, merge `"agent": "sdd-orchestrator"`. Read the existing file, keep all other keys, write back valid JSON, keeping key order and indentation where possible. If an `agent` key already exists with another value, show it and ask before replacing. Create the file if absent.
 3. `CLAUDE.md`: render `templates/CLAUDE.section.md` and append it after one blank line (create the file if absent), preserving the file's existing line endings and not rewriting the rest of the file. If a "Multi-agent SDD orchestration" section exists, ask whether to replace it; if the user declines, leave it and report.
 4. Copy `templates/skills/backend-qa/` and, for Spring Boot projects only, `templates/skills/spring-boot-4/` unchanged to `<target>/.claude/skills/<name>/`. If one already exists, show the diff and ask before overwriting.
-5. Copy `templates/docs/*` (rendered; placeholders such as `{{FEATURES_DIR}}` and `{{TEST_COMMAND}}` are rendered in these docs too) to `<target>/docs/`. Never overwrite existing files; skip and report them. Create `{{FEATURES_DIR}}` if missing. If `docs/SDD.md` was skipped, tell the user that the agents rely on its ponytail gate and flow.
+5. Copy `templates/docs/*` (rendered; placeholders such as `{{FEATURES_DIR}}` and `{{TEST_COMMAND}}` are rendered in these docs too) to `<target>/docs/`. Never overwrite existing files; skip and report them. Create `{{FEATURES_DIR}}` if missing, with an empty `.gitkeep` if it has no files, because git does not track empty folders. If `docs/SDD.md` was skipped, tell the user that the agents rely on its ponytail gate and flow.
 
 ## 5. Optional plugins (ask the user)
 Offer these, one line each on what they do, and install only the ones the user picks. Recommend at most one memory tool and one code-graph tool: two of a kind duplicate hooks and context on every session. They install software on the machine, so run each command only after an explicit yes; if one fails, report it and continue. Ask the scope for Claude Code plugins: `project` (recorded in `.claude/settings.json`, teammates get prompted) or `user` (only this user).
@@ -41,18 +41,20 @@ Offer these, one line each on what they do, and install only the ones the user p
 Alternatives to mention only if asked: claude-mem (memory; captures everything and compresses it with extra model calls), codebase-memory-mcp (code graph). Restart the session after installing plugins.
 
 ## 6. Validate
-- The frontmatter is the text between the first two lines that are exactly `---`. Parse it for each rendered agent with a real YAML parser, e.g. `python -c "import sys,yaml; L=open(sys.argv[1],encoding='utf-8').read().splitlines(); i=[n for n,l in enumerate(L) if l=='---']; d=yaml.safe_load(chr(10).join(L[i[0]+1:i[1]])); assert all(d.get(k) for k in ('name','description','model','tools')),d" FILE`. All six must parse and have non-empty `name`, `description`, `model`, `tools`. If no YAML parser is available, say so in the report instead of claiming it passed.
+- The frontmatter is the text between the first two lines that are exactly `---`. Parse it for each rendered agent with a real YAML parser, e.g. (`python` where `python3` does not exist) `python3 -c "import sys,yaml; L=open(sys.argv[1],encoding='utf-8').read().splitlines(); i=[n for n,l in enumerate(L) if l=='---']; d=yaml.safe_load(chr(10).join(L[i[0]+1:i[1]])); assert all(d.get(k) for k in ('name','description','model','tools')),d" FILE`. All six must parse and have non-empty `name`, `description`, `model`, `tools`. If no YAML parser is available, say so in the report instead of claiming it passed.
 - `grep -rn '{{' <target>/.claude/agents <target>/.claude/skills <target>/docs <target>/CLAUDE.md <target>/.claude/settings.json` must find no unrendered placeholder from these templates.
 - Report the files created/changed/skipped.
 
 ## 7. Finish
-Note for the user: `sdd-explorer` ships with `permissionMode: plan` (enforced read-only); the reviewer's read-only limit is by instruction only.
+Note for the user: `sdd-explorer` is read-only because its tools are only `Read, Grep, Glob`, so any extra tool that writes breaks that. Its `permissionMode: plan` is a second barrier that the main session's permission mode can override. The reviewer's read-only limit is by instruction only.
 
 If the kit was copied to `<target>/.spring-sdd-kit/`, delete that folder.
 
 Tell the user to restart the Claude Code session so the `agent` setting and the new subagents load.
 
 ## Update
+Step 7 deleted the kit, so get the current version first: run `npx github:RKOrtega94/spring-sdd-kit` in the target (add `--force` if `.spring-sdd-kit/` is still there), or without Node clone the repo again. Then follow the new `INSTALL.md`.
+
 Re-run steps 1-4, 6 and 7 with the same answers (ask again only if the user wants changes; offer step 5 only if asked). Show the diff of each agent file against the installed one and ask before overwriting local edits. Ask for the model of any agent that is not installed yet. For docs the kit installed earlier (step 4.5), show the diff too and overwrite only with consent: the agents rely on the current `docs/SDD.md` and templates.
 
 ## Uninstall

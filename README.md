@@ -74,7 +74,7 @@ Node 16.7+ for `npx` (optional), Claude Code with subagent support (`.claude/age
 
 ## Limits
 
-- The reviewer and the implementer have unrestricted `Bash`. The reviewer is read-only by instruction only (a prompt rule, not enforcement); the explorer is enforced read-only via `permissionMode: plan`.
+- The reviewer and the implementer have unrestricted `Bash`. The reviewer is read-only by instruction only (a prompt rule, not enforcement); the explorer is read-only because it only has `Read`, `Grep` and `Glob` (plus any extra tools you grant); the main session's permission mode can override its `permissionMode: plan`.
 - The planner's write limit (feature folder only) is also by instruction only.
 - The SDD subagents have no `Agent` tool; only the main-session orchestrator delegates.
 - Model aliases depend on your harness.
