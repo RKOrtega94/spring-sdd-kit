@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // fileChange is the set of new-side lines a diff touches; all marks untracked files, deleted the paths
@@ -181,12 +182,34 @@ func otherCategory(path string) string {
 	return ""
 }
 
-func referencing(files []srcFile, name, except string) []string {
-	re := regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\b`)
-	var out []string
+func identifiers(text string) []string {
+	return strings.FieldsFunc(text, func(r rune) bool { return r != '_' && !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+}
+
+// references maps each of names to the files that mention it. It reads every file once: one regexp
+// per name over the whole tree takes minutes on a large change.
+func references(files []srcFile, names map[string]bool) map[string][]srcFile {
+	out := map[string][]srcFile{}
 	for _, f := range files {
-		if f.path != except && re.MatchString(f.text) {
-			out = append(out, simpleName(f.path))
+		seen := map[string]bool{}
+		for _, w := range identifiers(f.text) {
+			if names[w] && !seen[w] {
+				seen[w] = true
+				out[w] = append(out[w], f)
+			}
+		}
+	}
+	return out
+}
+
+// referencing lists the classes that mention name, once each, without the file itself.
+func referencing(refs map[string][]srcFile, name, except string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, f := range refs[name] {
+		if n := simpleName(f.path); f.path != except && !seen[n] {
+			seen[n] = true
+			out = append(out, n)
 		}
 	}
 	return out
@@ -219,7 +242,12 @@ func impact(args []string) int {
 	}
 	sort.Strings(paths)
 
+	inMain, inTests := changeRefs(ch, main, tests)
+
 	regression := map[string]bool{}
+	for _, t := range regressionTests(ch, tests, inMain, inTests) {
+		regression[simpleName(t.path)] = true
+	}
 	var lines, other, untested []string
 	changedMain := 0
 	for _, p := range paths {
@@ -229,16 +257,8 @@ func impact(args []string) int {
 		case ok && strings.Contains(p, "src/main/"), gone && strings.Contains(p, "src/main/"):
 			changedMain++
 			name := simpleName(p)
-			ts := referencing(tests, name, "")
-			users := referencing(main, name, p)
-			for _, t := range ts {
-				regression[t] = true
-			}
-			for _, u := range users {
-				for _, t := range referencing(tests, u, "") {
-					regression[t] = true
-				}
-			}
+			ts := referencing(inTests, name, "")
+			users := referencing(inMain, name, p)
 			kind := "deleted"
 			if !gone {
 				kind = kindOf(f.text)
@@ -247,8 +267,7 @@ func impact(args []string) int {
 				untested = append(untested, name)
 			}
 			lines = append(lines, fmt.Sprintf("  %s [%s] tests: %s | used by: %s", name, kind, short(ts, 6), short(users, 6)))
-		case ok && strings.Contains(p, "src/test/"):
-			regression[simpleName(p)] = true
+		case ok && strings.Contains(p, "src/test/"): // already in the regression
 		case gone && strings.Contains(p, "src/test/"):
 			other = append(other, fmt.Sprintf("  %s [deleted test]", p))
 		default:

@@ -36,6 +36,15 @@ it, with tasks, dependencies and checks.
 
 **Conventions and reference pattern:** [PENDING]
 
+## Documentation consulted
+
+<!-- Official docs for the versions in the build. The implementer and the reviewer
+start from these links. Write None if the feature touches no library API. -->
+
+| Library | Version in the build | Source (URL) | What it decides |
+| --- | --- | --- | --- |
+| [PENDING] | [PENDING] | [PENDING] | [PENDING] |
+
 ## Proposed solution
 
 <!-- Explain the approach and its reasons. Describe the responsibilities and the

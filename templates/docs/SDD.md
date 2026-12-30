@@ -8,6 +8,8 @@ Flow: `SPEC -> PLAN -> TASKS -> implement -> validate`. Feature documents live i
 - [`SPEC_TEMPLATE.md`](SPEC_TEMPLATE.md): product behavior, requirements and acceptance criteria.
 - [`PLAN_TEMPLATE.md`](PLAN_TEMPLATE.md): verified technical approach and validation plan.
 - [`TASKS_TEMPLATE.md`](TASKS_TEMPLATE.md): tasks, status, evidence and final validation.
+- [`ARCHITECTURE.md`](ARCHITECTURE.md): the project's architecture style, boundaries and reference code.
+- [`DESIGN_RULES.md`](DESIGN_RULES.md): SOLID and the practices for each architecture and dependency; violations block the review.
 - Project guidelines: `CLAUDE.md` (architecture, conventions, checks to apply when relevant).
 
 If a required source document or feature folder is unavailable, do not silently recreate or guess its contents. Report the missing reference and ask for its location before proceeding with the affected stage.

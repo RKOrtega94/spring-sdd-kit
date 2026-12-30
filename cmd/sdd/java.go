@@ -209,7 +209,10 @@ func test(args []string) int {
 		fmt.Println("FAIL", err)
 		return 2
 	}
-	filter := ""
+	filter, withCoverage := "", len(args) > 0 && args[0] == "--coverage"
+	if withCoverage {
+		args = args[1:]
+	}
 	if len(args) > 0 {
 		filter = args[0]
 	}
@@ -222,17 +225,30 @@ func test(args []string) int {
 		if filter != "" {
 			cmd = append(cmd, "-Dtest="+filter, "-Dsurefire.failIfNoSpecifiedTests=false")
 		}
-	} else if filter != "" {
+		// A project with the plugin already attaches the agent; twice would break the test JVM.
+		if withCoverage && !pomMentions(root(), "jacoco-maven-plugin") {
+			cmd = append([]string{jacocoGoal("prepare-agent")}, cmd...)
+		}
+	}
+	init := ""
+	if kind == "gradle" && filter != "" {
 		for _, f := range strings.Split(filter, ",") { // Maven takes the comma list as is
 			cmd = append(cmd, "--tests", strings.ReplaceAll(strings.TrimSpace(f), "#", "."))
 		}
 		// Multi-module builds: modules without a matching test would fail the build.
-		if init, err := os.CreateTemp("", "sdd-*.gradle"); err == nil {
-			init.WriteString("allprojects { tasks.withType(Test).configureEach { filter.failOnNoMatchingTests = false } }\n")
-			init.Close()
-			defer os.Remove(init.Name())
-			cmd = append(cmd, "-I", init.Name())
+		init = "allprojects { tasks.withType(Test).configureEach { filter.failOnNoMatchingTests = false } }\n"
+	}
+	if kind == "gradle" && withCoverage {
+		init += jacocoInit
+	}
+	if init != "" {
+		extra, remove, err := initScript(init)
+		defer remove()
+		if err != nil {
+			fmt.Println("FAIL", err)
+			return 2
 		}
+		cmd = append(cmd, extra...)
 	}
 	start := time.Now()
 	out, code := run(bin, cmd...)

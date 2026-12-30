@@ -117,6 +117,9 @@ func TestCheckScan(t *testing.T) {
 	if ids(fs) != "security-noop-encoder" || fs[0].line != 3 {
 		t.Fatalf("comments got %+v", fs)
 	}
+	if got := ids(scan("src/test/java/T.java", "@EnableWebMvc class T {}", 4)); got != "" {
+		t.Fatalf("test contexts may enable MVC, got %s", got)
+	}
 	if got := ids(scan("app.ts", "spring-boot-starter-web'", 4)); got != "" {
 		t.Fatalf(".ts must not match .kts rules, got %s", got)
 	}

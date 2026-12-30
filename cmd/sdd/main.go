@@ -15,11 +15,14 @@ import (
 
 const usage = `usage: sdd <command> [args]
   build                   compile main and test sources (Maven or Gradle)
-  test [A[#m],B,...]      run tests (comma-separated filters); print a pass count or only the failures
+  test [--coverage] [A[#m],B,...]  run tests (comma-separated filters); print a pass count or only the
+                          failures; --coverage records JaCoCo data for sdd coverage
   diff [git diff args]    compact diff without lockfiles or build output
+  stack                   Spring Boot version, technologies in the build files and the rules to read
+  similar <Name|file>...  existing classes and methods with similar names, to reuse before writing
   check                   flag removed or discouraged Spring/Java APIs for the detected Boot version
   impact [git diff args]  changed classes, their tests and users, regression test command
-  coverage [git diff args]  JaCoCo coverage of the changed lines only
+  coverage [git diff args]  changed lines not covered by the last sdd test --coverage
   mutants [git diff args] PIT mutants on the changed lines that tests do not kill
   proto [buf input]       buf lint and breaking changes against the default branch`
 
@@ -38,6 +41,10 @@ func main() {
 		code = test(os.Args[2:])
 	case "diff":
 		code = diff(os.Args[2:])
+	case "stack":
+		code = stack()
+	case "similar":
+		code = similar(os.Args[2:])
 	case "check":
 		code = check()
 	case "impact":

@@ -158,15 +158,21 @@ func coverage(args []string) int {
 		return 2
 	}
 	cmd := []string{"-q", "--console=plain", "jacocoTestReport"}
-	hint := "add the jacoco plugin (id 'jacoco') and run tests first"
 	if kind == "maven" {
-		cmd = []string{"-B", "-q", "jacoco:report"}
-		hint = "add org.jacoco:jacoco-maven-plugin with the prepare-agent goal and run sdd test first"
+		cmd = []string{"-B", "-q", jacocoGoal("report")}
+	} else {
+		extra, remove, err := initScript(jacocoInit)
+		defer remove()
+		if err != nil {
+			fmt.Println("FAIL", err)
+			return 2
+		}
+		cmd = append(cmd, extra...)
 	}
 	start := time.Now()
 	out, code := run(bin, cmd...)
 	if code != 0 {
-		fmt.Printf("FAIL coverage (%s) %s: JaCoCo report did not run; %s\n", kind, secs(start), hint)
+		fmt.Printf("FAIL coverage (%s) %s: JaCoCo report did not run\n", kind, secs(start))
 		printLines(buildErrors(out, root()))
 		return code
 	}
@@ -178,7 +184,7 @@ func coverage(args []string) int {
 		}
 	}
 	if len(cov) == 0 {
-		fmt.Printf("FAIL coverage (%s): no JaCoCo XML report found; %s (XML output enabled)\n", kind, hint)
+		fmt.Printf("FAIL coverage (%s): no coverage data; run sdd test --coverage <tests> first\n", kind)
 		return 1
 	}
 	if kind == "gradle" {
@@ -252,10 +258,15 @@ func mutants(args []string) int {
 		fmt.Println("FAIL", err)
 		return 2
 	}
-	var classes []string
+	var classes, modules []string
+	seen := map[string]bool{}
 	for p, c := range ch {
 		if k := reportKey(p); k != "" && !c.deleted {
 			classes = append(classes, className(k)+"*")
+			if m := filepath.Join(root(), p[:strings.Index(p, "src/main/")]); !seen[m] {
+				seen[m] = true
+				modules = append(modules, m)
+			}
 		}
 	}
 	if len(classes) == 0 {
@@ -263,22 +274,34 @@ func mutants(args []string) int {
 		return 0
 	}
 	sort.Strings(classes)
+	sort.Strings(modules)
+	main, testSrc := sources(root())
+	inMain, inTests := changeRefs(ch, main, testSrc)
+	// Only the related tests: running all of them would be slow and could reach shared databases.
+	tests := testClasses(regressionTests(ch, testSrc, inMain, inTests))
+	if len(tests) == 0 {
+		fmt.Println("mutants: no unit test mentions the changed classes or their users; write tests first")
+		return 0
+	}
 	cmd := []string{"-q", "--console=plain", "pitest"}
-	hint := "apply the info.solidsoft.pitest plugin with junit5PluginVersion set"
+	hint := "all related tests must pass first"
 	if kind == "maven" {
 		// test-compile puts sibling modules in the reactor, so they resolve without being installed.
-		cmd = []string{"-B", "-q", "test-compile", "org.pitest:pitest-maven:mutationCoverage", "-DtargetClasses=" + strings.Join(classes, ","),
+		cmd = []string{"-B", "-q", "test-compile", "org.pitest:pitest-maven:mutationCoverage", "-DtargetClasses=" + strings.Join(classes, ","), "-DtargetTests=" + strings.Join(tests, ","),
 			"-DoutputFormats=XML", "-DtimestampedReports=false", "-DfailWhenNoMutations=false"}
-		hint = "add org.pitest:pitest-maven with the pitest-junit5-plugin dependency"
-	} else if init, err := os.CreateTemp("", "sdd-*.gradle"); err == nil {
-		// Target only the changed classes; modules without them must not fail the build.
-		init.WriteString("allprojects { plugins.withId('info.solidsoft.pitest') { def p = extensions.getByName('pitest')\n" +
-			"  p.targetClasses.set(['" + strings.Join(classes, "','") + "'])\n" +
-			"  p.failWhenNoMutations.set(false); p.outputFormats.set(['XML']); p.timestampedReports.set(false)\n" +
-			"  tasks.matching { it.name == 'pitest' }.configureEach { outputs.upToDateWhen { false } } } }\n")
-		init.Close()
-		defer os.Remove(init.Name())
-		cmd = append(cmd, "-I", init.Name())
+		if !pomMentions(root(), "pitest-junit5-plugin") {
+			fmt.Println("FAIL mutants (maven): PIT needs its JUnit 5 plugin in the pom, and Maven cannot add it from the command line. In build/plugins:")
+			fmt.Printf("<plugin><groupId>org.pitest</groupId><artifactId>pitest-maven</artifactId><version>%s</version><dependencies><dependency><groupId>org.pitest</groupId><artifactId>pitest-junit5-plugin</artifactId><version>%s</version></dependency></dependencies></plugin>\n", pitestVersion, pitestJUnit5Version)
+			return 2
+		}
+	} else {
+		extra, remove, err := initScript(pitInit(classes, tests, modules))
+		defer remove()
+		if err != nil {
+			fmt.Println("FAIL", err)
+			return 2
+		}
+		cmd = append(cmd, extra...)
 	}
 	start := time.Now()
 	out, code := run(bin, cmd...)
@@ -312,7 +335,7 @@ func mutants(args []string) int {
 		fmt.Println("mutants: none on changed lines")
 		return 0
 	}
-	fmt.Printf("mutants on changed lines: %d killed, %d not killed (%s) %s\n", killed, len(open), kind, secs(start))
+	fmt.Printf("mutants on changed lines: %d killed, %d not killed, with %d related test classes (%s) %s\n", killed, len(open), len(tests), kind, secs(start))
 	printLines(capLines(open, maxLines))
 	return 0
 }

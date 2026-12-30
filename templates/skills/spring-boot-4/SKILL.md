@@ -5,9 +5,13 @@ description: Rules for correct Spring Boot 4 / Spring Security 7 / Spring Data J
 
 # Spring Boot 4 rules
 
+Verified against: Spring Boot 4.0
+
+If the project uses a later minor, check the release notes in between for what your task touches.
+
 Baseline: Java 17+, Spring Framework 7, Jakarta EE 11, Spring Security 7, Hibernate 7, Jackson 3, Testcontainers 2.
 If the project is on Boot 3, these rules may not apply: check `pom.xml` / `build.gradle` first.
-If `sdd` is on PATH, `sdd check` flags removed APIs deterministically; run it before reviewing by eye.
+If `sdd` is on PATH, start with `sdd stack`: it prints the Boot version, the technologies in the build files and which reference files apply. `sdd check` flags removed APIs deterministically; run it before reviewing by eye.
 
 ## Most common mistakes (never do these)
 - `@MockBean` / `@SpyBean`: removed. Use `@MockitoBean` / `@MockitoSpyBean` (`org.springframework.test.context.bean.override.mockito`).
@@ -30,7 +34,11 @@ If `sdd` is on PATH, `sdd check` flags removed APIs deterministically; run it be
 - Security: deny by default (`anyRequest().authenticated()` or `denyAll()` last); `DelegatingPasswordEncoder`; CSRF disabled only for token-authenticated APIs with `SessionCreationPolicy.STATELESS`.
 - Tests: one slice per test class; Testcontainers with `@ServiceConnection` instead of H2 for persistence tests.
 
+## Architecture
+This skill does not choose one. Layered, hexagonal, DDD, monolith or microservices: follow `docs/ARCHITECTURE.md` and, where it is silent, the existing code of the same module. The rules here say how to use Spring inside that structure; where one names a layer ("service layer"), apply it to the project's equivalent.
+
 ## Details (read only the file you need)
+For a technology without a file here (Kafka, RabbitMQ, WebFlux, Spring Cloud...), use its official docs for the version in the build, never memory.
 - [references/config-web.md](references/config-web.md): properties, profiles, logging, MVC, errors, HTTP clients, starters and renamed properties.
 - [references/testing.md](references/testing.md): slices, mocks, MockMvc/RestTestClient, Testcontainers, security tests.
 - [references/data-jpa.md](references/data-jpa.md): DataSource, migrations, transactions, entities, queries, projections, paging, locking, auditing.

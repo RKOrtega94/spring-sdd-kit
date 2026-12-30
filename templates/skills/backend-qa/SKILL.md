@@ -27,6 +27,9 @@ For each affected endpoint or secured method: anonymous -> 401; authenticated wi
 - Widen to the full suite, and say so, when the change touches shared ground: security config, a base entity or shared DTO, global exception handling, serialization config, migrations used by many tables.
 - A failing regression test is a defect of the change until proven otherwise.
 
+## Architecture tests
+Read [references/archunit.md](references/archunit.md) when asked for architecture tests, or when the change adds a module, layer or boundary and the project has ArchUnit. It turns `docs/ARCHITECTURE.md` into ArchUnit rules. If the project has neither ArchUnit nor Spring Modulith, report it once as a proposal and continue.
+
 ## Test-writing rules
 - One behavior per test; the name states condition and outcome, in the project's naming style.
 - Assert the outcome (body, state, emitted event), not just that nothing threw.

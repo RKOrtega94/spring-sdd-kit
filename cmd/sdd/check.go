@@ -59,27 +59,35 @@ var rules = []rule{
 	{"prop-session-redis", "E", 4, extProps, regexp.MustCompile(`spring\.session\.redis\.`), "renamed to spring.session.data.redis.*"},
 }
 
+// bootVersion captures major.minor.
 var bootVersion = []*regexp.Regexp{
-	regexp.MustCompile(`(?s)<artifactId>spring-boot-starter-parent</artifactId>\s*<version>(\d+)\.`),
-	regexp.MustCompile(`<artifactId>spring-boot-dependencies</artifactId>\s*<version>(\d+)\.`),
-	regexp.MustCompile(`spring-boot-dependencies:(\d+)\.`),
-	regexp.MustCompile(`<spring-boot\.version>(\d+)\.`),
-	regexp.MustCompile(`org\.springframework\.boot['"]\)?\s+version\s+['"](\d+)\.`),
-	regexp.MustCompile(`(?m)^\s*(?:spring-?boot|springBoot)\s*=\s*['"](\d+)\.`),
+	regexp.MustCompile(`<artifactId>spring-boot-(?:starter-parent|dependencies)</artifactId>\s*<version>(\d+\.\d+)`),
+	regexp.MustCompile(`spring-boot-(?:dependencies|gradle-plugin):(\d+\.\d+)`),
+	regexp.MustCompile(`<spring-boot\.version>(\d+\.\d+)`),
+	regexp.MustCompile(`org\.springframework\.boot['"]\)?\s*,?\s*version\s*=?\s*['"](\d+\.\d+)`),
+	regexp.MustCompile(`(?mi)^\s*spring[-_.]?boot(?:[-_.]?version)?\s*=\s*['"]?(\d+\.\d+)`),
+}
+
+// bootIn returns the Spring Boot version (major.minor) a build file declares, or "".
+func bootIn(text string) string {
+	for _, re := range bootVersion {
+		if m := re.FindStringSubmatch(text); m != nil {
+			return m[1]
+		}
+	}
+	return ""
 }
 
 // detectBoot returns the Spring Boot major version from the build files in dir, or 0 if unknown.
 func detectBoot(dir string) int {
-	for _, f := range []string{"pom.xml", "build.gradle", "build.gradle.kts", "gradle/libs.versions.toml"} {
+	for _, f := range []string{"pom.xml", "build.gradle", "build.gradle.kts", "gradle/libs.versions.toml", "gradle.properties"} {
 		data, err := os.ReadFile(filepath.Join(dir, f))
 		if err != nil {
 			continue
 		}
-		for _, re := range bootVersion {
-			if m := re.FindSubmatch(data); m != nil {
-				v, _ := strconv.Atoi(string(m[1]))
-				return v
-			}
+		if v := bootIn(stripComments(filepath.Ext(f), string(data))); v != "" {
+			major, _ := strconv.Atoi(strings.SplitN(v, ".", 2)[0])
+			return major
 		}
 	}
 	return 0
@@ -171,7 +179,7 @@ func scan(path, text string, boot int) []finding {
 		prev = l
 		for _, r := range rules {
 			if (boot != 0 && boot < r.minBoot) || !hasExt(r.files, ext) || !r.re.MatchString(line) ||
-				(r.id == "field-injection" && strings.Contains(path, "src/test/")) { // test classes inject fields idiomatically
+				((r.id == "field-injection" || r.id == "enable-webmvc") && strings.Contains(path, "src/test/")) { // idiomatic in tests
 				continue
 			}
 			sev := r.severity
