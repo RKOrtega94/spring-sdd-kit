@@ -1,8 +1,9 @@
 # Data access: DataSource, JPA, Hibernate 7
 
-Sources: [SQL] https://docs.spring.io/spring-boot/reference/data/sql.html · [DA] .../how-to/data-access.html · [INIT] .../how-to/data-initialization.html · [TX] https://docs.spring.io/spring-data/jpa/reference/jpa/transactions.html · [LOCK] .../jpa/locking.html · [PERSIST] .../jpa/entity-persistence.html · [PROJ] .../repositories/projections.html · [QM] .../jpa/query-methods.html · [QMD] .../repositories/query-methods-details.html · [SPEC] .../jpa/specifications.html · [AUD] .../auditing.html · [HIB] https://docs.hibernate.org/orm/7.0/userguide/html_single/Hibernate_User_Guide.html · [HIG] https://docs.hibernate.org/orm/7.1/introduction/html_single/Hibernate_Introduction.html
+Sources: [SQL] https://docs.spring.io/spring-boot/reference/data/sql.html · [DA] .../how-to/data-access.html · [INIT] .../how-to/data-initialization.html · [TX] https://docs.spring.io/spring-data/jpa/reference/jpa/transactions.html · [LOCK] .../jpa/locking.html · [PERSIST] .../jpa/entity-persistence.html · [PROJ] .../repositories/projections.html · [QM] .../jpa/query-methods.html · [QMD] .../repositories/query-methods-details.html · [SPEC] .../jpa/specifications.html · [AUD] .../auditing.html · [HIB] https://docs.hibernate.org/orm/7.0/userguide/html_single/Hibernate_User_Guide.html · [HIG] https://docs.hibernate.org/orm/7.1/introduction/html_single/Hibernate_Introduction.html · [H73] https://docs.hibernate.org/orm/7.3/migration-guide/ · [H74] https://docs.hibernate.org/orm/7.4/migration-guide/ · [SD42] https://github.com/spring-projects/spring-data-commons/wiki/Spring-Data-2026.1-Release-Notes · [RN41] https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.1-Release-Notes
 
 ## DataSource and schema
+- Since 4.1, `spring.datasource.connection-fetch=lazy` takes a connection from the pool only when a statement runs. [RN41]
 - Set `spring.datasource.url` explicitly; without it Boot tries an embedded DB. Your own `DataSource` bean turns off auto-configuration. HikariCP is the default pool (`jdbc-url`, not `url`, on a custom Hikari bean). [SQL] [DA]
 - Schema with Flyway or Liquibase only: `spring-boot-starter-flyway` + `flyway-database-<db>`, migrations `V<n>__<name>.sql` in `classpath:db/migration`. Do not mix with `schema.sql`/`data.sql`. [INIT]
 - `ddl-auto`: `validate` or `none` outside throwaway tests; it defaults to `create-drop` only for embedded DBs without migrations. [INIT]
@@ -13,6 +14,7 @@ Sources: [SQL] https://docs.spring.io/spring-boot/reference/data/sql.html · [DA
 - `@Transactional` on the service layer for multi-repository units of work; repository-level settings are ignored inside an outer transaction. [TX]
 - CRUD reads are `readOnly = true`; declared `@Query` and derived methods have no transaction by default. [TX]
 - `readOnly` is a hint (flush mode MANUAL), not a write guard. [TX]
+- Since 4.1 (Hibernate 7.3+): collections of an entity loaded read-only cannot be modified, and `getSingleResult()` throws when the list has duplicates instead of collapsing them. [H73]
 - `@Modifying` queries do not clear the persistence context: use `clearAutomatically = true`. Bulk `@Query` deletes skip `@PreRemove`; derived `deleteBy…` loads and removes one by one. [QM]
 
 ## Entities
@@ -22,7 +24,7 @@ Sources: [SQL] https://docs.spring.io/spring-boot/reference/data/sql.html · [DA
 - Lazy proxies used after the session ends throw `LazyInitializationException`: load what the caller needs inside the transaction (with open-in-view off). [HIG §5.6]
 - N+1: fix it with a join fetch in the query or an entity graph, not with EAGER. Batch fetching (`@BatchSize`, `hibernate.default_batch_fetch_size`, off by default) only mitigates it. [HIG §5.6, §8.5]
 - Entity graphs: a graph passed to `find()` is a load graph (adds to the mapping's eager associations); a fetch graph loads exactly the listed associations. [HIG §5.7]
-- A join fetch cannot be lazy. A collection join fetch combined with paging makes Hibernate paginate in memory (warning HHH90003004, known behavior, not from the fetched docs): page the root ids first, then fetch. [HIG §8.6]
+- A join fetch cannot be lazy. A collection join fetch combined with paging: on 4.0, Hibernate paginates in memory (warning HHH90003004, known behavior, not from the fetched docs), so page the root ids first, then fetch. Since 4.1 (Hibernate 7.4) the limit is applied in SQL. [HIG §8.6] [H74]
 - Load many by id in one query (`findAllById`, Hibernate `findMultiple`), not in a loop. [HIG §5.4]
 - `@Version` on every entity updated concurrently ("for multiuser systems, optimistic locking is king"); a primitive version cannot signal "new". [HIG §8.16] [PERSIST]
 - On `OptimisticLockException` the persistence context holds stale data: let the transaction roll back and retry the whole unit of work (or report a 409), never continue with the same entities. [HIG §5.4]
@@ -34,6 +36,7 @@ Sources: [SQL] https://docs.spring.io/spring-boot/reference/data/sql.html · [DA
 ## Queries and projections
 - Closed interface projections and DTO records keep queries lean; `@Value` SpEL (open projections) loads the whole entity. DTO queries in JPQL need a constructor expression. [PROJ]
 - `findById` targets the `@Id` property, whatever its name. [QMD]
+- Since 4.2, `@Query(name = ...)` or `countName` pointing to a named query that does not exist fails at startup instead of falling back. [SD42]
 - Native queries with paging need an explicit `countQuery`. `Sort` by a function needs `JpaSort.unsafe(...)`. [QM]
 - `Page` runs a count query; return `Slice` (or `List` with `Pageable`) when the total is not needed. Large offsets are slow: use keyset `Window`/scrolling (needs an index, no nulls in sort keys). [QMD]
 - Never pass `null` for `Pageable`/`Sort`/`Limit`: use `Pageable.unpaged()`, `Sort.unsorted()`, `Limit.unlimited()`. [QMD]

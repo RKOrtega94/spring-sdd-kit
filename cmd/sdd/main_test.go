@@ -99,32 +99,46 @@ func TestCheckScan(t *testing.T) {
 		}
 		return strings.Join(s, ",")
 	}
-	if got := ids(scan("T.java", java, 4)); got != "mockbean,mockbean,field-injection" {
+	if got := ids(scan("T.java", java, 400)); got != "mockbean,mockbean,field-injection" {
 		t.Fatalf("boot4 got %s", got)
 	}
-	if got := ids(scan("T.java", java, 3)); got != "field-injection" {
+	if got := ids(scan("T.java", java, 305)); got != "field-injection" {
 		t.Fatalf("boot3 must skip Boot-4 rules, got %s", got)
 	}
 	fs := scan("T.java", "@MockBean Foo foo;", 0)
 	if len(fs) != 1 || fs[0].sev != "W" {
 		t.Fatalf("unknown Boot version must only warn about Boot 4 rules, got %+v", fs)
 	}
-	fs = scan("application.yml", "spring:\n  # note\n  jackson:\n    read:\n      x: true\n  jpa.hibernate:\n    ddl-auto: update\nmanagement:\n  tracing:\n    export:\n      enabled: true\n", 4)
+	fs = scan("application.yml", "spring:\n  # note\n  jackson:\n    read:\n      x: true\n  jpa.hibernate:\n    ddl-auto: update\nmanagement:\n  tracing:\n    export:\n      enabled: true\n", 400)
 	if ids(fs) != "jackson-props,ddl-auto" || fs[0].line != 5 {
 		t.Fatalf("nested yaml got %+v", fs)
 	}
-	fs = scan("A.java", "// NoOpPasswordEncoder\n/* @EnableWebMvc\n */ String u = \"http://x\"; NoOpPasswordEncoder e;\n", 4)
+	fs = scan("A.java", "// NoOpPasswordEncoder\n/* @EnableWebMvc\n */ String u = \"http://x\"; NoOpPasswordEncoder e;\n", 400)
 	if ids(fs) != "security-noop-encoder" || fs[0].line != 3 {
 		t.Fatalf("comments got %+v", fs)
 	}
-	if got := ids(scan("src/test/java/T.java", "@EnableWebMvc class T {}", 4)); got != "" {
+	if got := ids(scan("src/test/java/T.java", "@EnableWebMvc class T {}", 400)); got != "" {
 		t.Fatalf("test contexts may enable MVC, got %s", got)
 	}
-	if got := ids(scan("app.ts", "spring-boot-starter-web'", 4)); got != "" {
+	if got := ids(scan("app.ts", "spring-boot-starter-web'", 400)); got != "" {
 		t.Fatalf(".ts must not match .kts rules, got %s", got)
 	}
-	if got := ids(scan("pom.xml", "<artifactId>spring-boot-starter-web</artifactId>\n<artifactId>spring-boot-starter-webmvc</artifactId>", 4)); got != "starter-web" {
+	if got := ids(scan("pom.xml", "<artifactId>spring-boot-starter-web</artifactId>\n<artifactId>spring-boot-starter-webmvc</artifactId>", 400)); got != "starter-web" {
 		t.Fatalf("pom got %s", got)
+	}
+	yml := "spring:\n  jackson:\n    read:\n      x: true\nserver:\n  forward-headers-strategy: framework\n"
+	if got := ids(scan("application.yml", yml, 401)); got != "" {
+		t.Fatalf("spring.jackson.read is valid since 4.1, got %s", got)
+	}
+	if got := ids(scan("application.yml", yml, 402)); got != "prop-forward-headers" {
+		t.Fatalf("4.2 properties got %s", got)
+	}
+	build := "implementation 'org.springframework.boot:spring-boot-starter-amqp'\nimplementation 'org.springframework.boot:spring-boot-starter-amqp-rabbitmq'\n"
+	if a, b := ids(scan("build.gradle", build, 401)), ids(scan("build.gradle", build, 402)); a != "" || b != "starter-amqp" {
+		t.Fatalf("starter-amqp got %q on 4.1 and %q on 4.2", a, b)
+	}
+	if got := ids(scan("A.java", "import org.springframework.boot.resttestclient.TestRestTemplate;\nTestRestTemplate t;\nRestTemplate r;", 402)); got != "resttemplate,resttemplate" {
+		t.Fatalf("resttemplate got %s", got)
 	}
 }
 

@@ -5,21 +5,23 @@ description: Rules for correct Spring Boot 4 / Spring Security 7 / Spring Data J
 
 # Spring Boot 4 rules
 
-Verified against: Spring Boot 4.0
+Verified against: Spring Boot 4.2
 
-If the project uses a later minor, check the release notes in between for what your task touches.
+Rules marked "since 4.1" or "since 4.2" apply only from that minor; the rest apply to every 4.x. Check the version with `sdd stack` or the build file. If the project uses a later minor, check the release notes in between for what your task touches.
 
-Baseline: Java 17+, Spring Framework 7, Jakarta EE 11, Spring Security 7, Hibernate 7, Jackson 3, Testcontainers 2.
+Baseline: Java 17+, Spring Framework 7, Jakarta EE 11, Spring Security 7, Hibernate 7 (7.4 since 4.1), Jackson 3, Testcontainers 2.
 If the project is on Boot 3, these rules may not apply: check `pom.xml` / `build.gradle` first.
 If `sdd` is on PATH, start with `sdd stack`: it prints the Boot version, the technologies in the build files and which reference files apply. `sdd check` flags removed APIs deterministically; run it before reviewing by eye.
 
 ## Most common mistakes (never do these)
 - `@MockBean` / `@SpyBean`: removed. Use `@MockitoBean` / `@MockitoSpyBean` (`org.springframework.test.context.bean.override.mockito`).
-- `spring-boot-starter-web`: deprecated. Use `spring-boot-starter-webmvc`. OAuth2 starters are `spring-boot-starter-security-oauth2-*`; AOP is `spring-boot-starter-aspectj`; Flyway needs `spring-boot-starter-flyway` plus `flyway-database-<db>`.
+- `spring-boot-starter-web`: deprecated. Use `spring-boot-starter-webmvc`. OAuth2 starters are `spring-boot-starter-security-oauth2-*`; `spring-boot-starter-aop` is gone, use `spring-boot-starter-aspectj`; Flyway needs `spring-boot-starter-flyway` plus `flyway-database-<db>`.
 - `WebSecurityConfigurerAdapter`, `antMatchers`, `authorizeRequests`, `@EnableGlobalMethodSecurity`: gone or superseded. Use a `@Bean SecurityFilterChain`, the lambda DSL, `requestMatchers`, `authorizeHttpRequests`, `@EnableMethodSecurity`.
 - `@SpringBootTest` alone does not give you MockMvc: add `@AutoConfigureMockMvc`. Prefer `RestTestClient` over `TestRestTemplate`.
 - Slice annotations moved: `@WebMvcTest` is in `org.springframework.boot.webmvc.test.autoconfigure`, `@DataJpaTest` in `org.springframework.boot.data.jpa.test.autoconfigure`.
 - Jackson 3: packages `tools.jackson.*`, `@JacksonComponent`, `@JacksonMixin`; customize with a `JsonMapper` bean; properties are `spring.jackson.json.read|write.*`.
+- Since 4.2, `spring-boot-starter-amqp` means generic AMQP 1.0: for `@RabbitListener` and `spring.rabbitmq.*` use `spring-boot-starter-rabbitmq`.
+- Since 4.2, `RestTemplate` and `TestRestTemplate` are deprecated for removal: use `RestClient` and `RestTestClient`.
 - `@EnableWebMvc` turns off Boot's MVC auto-configuration; implement `WebMvcConfigurer` without it.
 - `org.springframework.lang.Nullable`: use `org.jspecify.annotations.Nullable`.
 - `javax.*` persistence/validation/servlet: use `jakarta.*`.
