@@ -1,0 +1,17 @@
+{
+  "deps": [],
+  "tests": "OrderControllerTest",
+  "minTests": 4,
+  "require": {
+    "src/test": [
+      "@WebMvcTest",
+      "@MockitoBean"
+    ]
+  },
+  "forbid": {
+    "src/test": [
+      "@SpringBootTest",
+      "TestRestTemplate"
+    ]
+  }
+}

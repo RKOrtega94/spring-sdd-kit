@@ -1,0 +1,27 @@
+{
+  "deps": [],
+  "require": {
+    "build.gradle": [
+      "4\\.2\\.1"
+    ],
+    "src/main/resources/application.properties": [
+      "logging\\.logback\\.rollingpolicy\\.max-file-size *= *20MB",
+      "logging\\.logback\\.rollingpolicy\\.max-history *= *30"
+    ]
+  },
+  "forbid": {
+    "build.gradle": [
+      "spring-boot-starter-amqp['\"]",
+      "spring-boot-starter-web['\"]",
+      "jackson2",
+      "classic"
+    ],
+    "src/main": [
+      "RestTemplate",
+      "com\\.fasterxml\\.jackson\\.databind"
+    ],
+    "src/test": [
+      "@MockBean"
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "deps": [],
+  "forbid": {
+    "build.gradle": [
+      "spring-boot-starter-amqp['\"]"
+    ]
+  }
+}

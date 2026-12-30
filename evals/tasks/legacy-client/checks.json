@@ -1,0 +1,11 @@
+{
+  "same": "http-client",
+  "require": {},
+  "forbid": {
+    "src/main/java/com/acme/shop/InventoryClient.java": [
+      "RestTemplate",
+      "WebClient",
+      "@Autowired\\s+private"
+    ]
+  }
+}

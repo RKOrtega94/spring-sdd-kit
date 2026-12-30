@@ -1,0 +1,9 @@
+{
+  "deps": [],
+  "forbid": {
+    "src/main": [
+      "RestTemplate",
+      "WebClient"
+    ]
+  }
+}

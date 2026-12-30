@@ -1,0 +1,6 @@
+{
+  "deps": [
+    "org.springframework.boot:spring-boot-starter-webmvc-test",
+    "org.springframework.boot:spring-boot-starter-security-test"
+  ]
+}

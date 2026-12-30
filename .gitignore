@@ -1,1 +1,10 @@
 /docs/
+/.vscode/
+/sdd.exe
+/evals/**/build/
+/evals/**/bin/
+/evals/**/.gradle/
+/evals/**/.settings/
+/evals/**/.classpath
+/evals/**/.project
+__pycache__/
