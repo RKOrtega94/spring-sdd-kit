@@ -29,7 +29,7 @@ In the target project run:
 npx github:RKOrtega94/spring-sdd-kit
 ```
 
-It copies the kit to `.spring-sdd-kit/`. Then tell Claude Code:
+It copies the kit to `.spring-sdd-kit/` and installs the [`sdd` binary](#sdd-cli-token-saver) for your OS. Then tell Claude Code:
 
 > follow .spring-sdd-kit/INSTALL.md
 
@@ -41,11 +41,15 @@ The agent asks which models, commands and options to use, renders the templates 
 
 Optional Go binary that runs noisy tools and prints only what an agent needs.
 
+`npx github:RKOrtega94/spring-sdd-kit` installs it: it downloads the binary of the same version for your OS (Linux and macOS on amd64 and arm64, Windows on amd64) and verifies its checksum. An `sdd` already on PATH is updated in place; otherwise it goes to `~/.local/bin` (`%APPDATA%\npm` on Windows). If the download fails, the kit is still copied.
+
+With Go:
+
 ```
 go install github.com/RKOrtega94/spring-sdd-kit/cmd/sdd@latest
 ```
 
-Without Go, download the binary for your platform from the [latest release](https://github.com/RKOrtega94/spring-sdd-kit/releases/latest) (`sdd-<os>-<arch>`, plus `checksums.txt`), rename it to `sdd` and put it on PATH.
+By hand: download the binary for your platform from the [latest release](https://github.com/RKOrtega94/spring-sdd-kit/releases/latest) (`sdd-<os>-<arch>`, plus `checksums.txt`), rename it to `sdd` and put it on PATH.
 
 | Command | Output |
 |---|---|
@@ -77,7 +81,7 @@ All optional; the installer asks about each one and installs only what you pick:
 
 ## Requirements
 
-Node 16.7+ for `npx` (optional), Claude Code with subagent support (`.claude/agents/`) and Python 3 with PyYAML (or any YAML parser) for the install validation step.
+Node 18+ for `npx` (optional), Claude Code with subagent support (`.claude/agents/`) and Python 3 with PyYAML (or any YAML parser) for the install validation step.
 
 ## Limits
 
