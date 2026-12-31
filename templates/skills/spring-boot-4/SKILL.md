@@ -39,9 +39,10 @@ If `sdd` is on PATH, start with `sdd stack`: it prints the Boot version, the tec
 ## Architecture
 This skill does not choose one. Layered, hexagonal, DDD, monolith or microservices: follow `docs/ARCHITECTURE.md` and, where it is silent, the existing code of the same module. The rules here say how to use Spring inside that structure; where one names a layer ("service layer"), apply it to the project's equivalent.
 
-## Details (read only the file you need)
-For a technology without a file here (Kafka, RabbitMQ, WebFlux, Spring Cloud...), use its official docs for the version in the build, never memory.
-- [references/config-web.md](references/config-web.md): properties, profiles, logging, MVC, errors, HTTP clients, starters and renamed properties.
-- [references/testing.md](references/testing.md): slices, mocks, MockMvc/RestTestClient, Testcontainers, security tests.
+## Details (read a file only when the task is about its subject)
+Writing a plain test or adding a property does not need them. For a technology without a file here (Kafka, RabbitMQ, WebFlux, Spring Cloud...), use its official docs for the version in the build, never memory.
+- [references/config-web.md](references/config-web.md): configuration properties, profiles, logging, MVC, error responses, proxies, JSON, renamed starters and properties, upgrading from Boot 3.
+- [references/http-clients.md](references/http-clients.md): calling other services: `RestClient`, HTTP interfaces, timeouts, retries.
+- [references/testing.md](references/testing.md): choosing a slice, Testcontainers, security tests, replacing `TestRestTemplate`.
 - [references/data-jpa.md](references/data-jpa.md): DataSource, migrations, transactions, entities, queries, projections, paging, locking, auditing.
 - [references/security.md](references/security.md): filter chains, authorization, method security, JWT resource server, CSRF, CORS, passwords, Actuator.

@@ -19,8 +19,8 @@ description: Implements a task
 tools: Read, Write, Edit, Grep, Glob, Bash
 ---
 
-You implement the task you are given in this Spring Boot project: production code and tests. Keep the existing public
-constructors and methods. Check your work with `gradle build --console=plain`, one build at a time.
+You implement the task you are given in this Spring Boot project: production code and tests. Keep the signatures
+of the existing public methods. Check your work with `gradle build --console=plain`, one build at a time.
 End with one line per file changed.
 """
 
@@ -90,7 +90,8 @@ def grade(work, task, sdd, before):
             for p in patterns:
                 checks[f"{kind} {p}"] = bool(re.search(p, text(f"{work}/{path}"))) == want
     # An upgrade must clean the whole project; other tasks answer only for what they add.
-    checks["sdd check"] = not (findings(work, sdd) - (set() if task == "legacy-upgrade" else before))
+    new = findings(work, sdd) - (set() if task == "legacy-upgrade" else before)
+    checks["sdd check"] = not [f for f in new if f.split()[1] not in conf.get("ignore", [])]
     hidden = f"{HERE}/tasks/{conf['from']}/hidden/HiddenTest.java"
     names = []
     if os.path.exists(hidden):
@@ -131,7 +132,7 @@ def one(job, args, sdd, out):
         json.dump(r, f, indent=1)
     c = r.get("checks", {})
     failed = [k for k, v in c.items() if not v]
-    print(f"{arm:9}{task:16}{rep}  {r.get('error') or f'{len(c) - len(failed)}/{len(c)}'}  "
+    print(f"{arm:9}{task:17}{rep}  {r.get('error') or f'{len(c) - len(failed)}/{len(c)}'}  "
           f"{r.get('usd', '')}$ {r.get('secs', '')}s  {', '.join(r.get('refs', []))}  {'FAILED: ' + '; '.join(failed) if failed else ''}", flush=True)
     return r
 

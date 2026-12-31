@@ -25,9 +25,15 @@ It needs `claude`, `gradle`, `go` and a JDK 17+. Each run keeps its project, tra
 | 8 new-code tasks (Kafka twice) | Sonnet | 48/48 checks, $1.92 | 48/48, $1.93 |
 | 8 new-code tasks | Haiku | 43/44, $0.16 | 44/44, $0.18 |
 | 2 legacy tasks, 3 runs each | Sonnet | 74/78, $3.68, 3218 s | 76/78, $2.83, 2050 s |
+| `kafka-duplicates` and `kafka-outbox`, 2 runs each (without the `ddl-auto` rule, which the prompt contradicted) | Sonnet | 14/14, $1.18 | 14/14, $1.17 |
+| `http-client` and `legacy-client`, 2 runs each, with `http-clients.md` | Sonnet | 38/38, $0.77 | 38/38, $0.98 |
 
 - The new-code tasks are at the ceiling: they cannot show an improvement.
 - Every failed check in the legacy tasks was a `RestTemplate` constructor kept in the upgrade. The agent was told both to keep
   public constructors and to leave nothing deprecated; the prompt now says that bean constructors may change. Take those
   results as a tie. The hidden behavior tests passed in every run, with and without the skill.
 - The legacy tasks were cheaper and faster with the skill, but six runs per arm on a busy machine are a hint, not proof.
+- `http-clients.md` changes the code although the tests cannot see it: the retry used Spring's `RetryTemplate` with a growing
+  delay in 4 of 4 runs, against 1 of 4 without the skill, and that one with a fixed delay.
+- There is no `kafka.md` on purpose: without rules, every behavior test of the three Kafka tasks passed, duplicates and outbox
+  included. Add a task that fails first, then the rule.

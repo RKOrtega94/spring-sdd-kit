@@ -1,0 +1,8 @@
+{
+  "deps": [
+    "org.springframework.boot:spring-boot-starter-kafka-test"
+  ],
+  "ignore": [
+    "ddl-auto"
+  ]
+}

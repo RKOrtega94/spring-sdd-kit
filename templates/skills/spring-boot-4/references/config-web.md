@@ -34,7 +34,7 @@ Sources: [EC] https://docs.spring.io/spring-boot/reference/features/external-con
 - `ErrorController`/`ErrorAttributes` moved to `org.springframework.boot.webmvc.error`. [SV]
 - Message converters: use `ServerHttpMessageConvertersCustomizer` / `ClientHttpMessageConvertersCustomizer`; `HttpMessageConverters` beans are no longer supported. [MG]
 - API versioning is built in: `spring.mvc.apiversion.*`. HTTP clients: `@HttpExchange` interfaces are auto-configured. [RN]
-- `RestClient.Builder` / `WebClient.Builder` (injected, auto-configured) for outgoing calls; `RestTemplate` is deprecated since 4.2. When a user can influence the target URL, block internal addresses with an `InetAddressFilter` (since 4.1). [RN41] [RN42]
+- Outgoing calls: see http-clients.md; `RestTemplate` is deprecated since 4.2. When a user can influence the target URL, block internal addresses with an `InetAddressFilter` (since 4.1). [RN41] [RN42]
 - Behind a proxy, since 4.2: `server.request.header.forwarded.strategy=web-server|framework|none` replaces `server.forward-headers-strategy` (`native` is now `web-server`); setting both fails startup. `X-Forwarded-Prefix` is ignored unless `...forwarded.use-prefix=true`, which needs `framework` on Tomcat and Jetty. [RN42]
 - Since 4.2: static resources cannot be served from the classpath root (`classpath:/`), startup fails; request parameters nested more than 5 levels give a 400 (Framework 7.1.1); a server returning XML through JAXB must register the converter itself. [FW71]
 - Since 4.2, WebFlux multipart defaults to 50 parts and 1MB on disk per part: `spring.webflux.multipart.max-parts|max-disk-usage-per-part`. [RN42]
