@@ -1,6 +1,6 @@
 # spring-sdd-kit
 
-A reusable multi-agent setup for [Claude Code](https://claude.com/claude-code) that enforces Spec-Driven Development: `SPEC -> PLAN -> TASKS -> implement -> validate`. Six role-separated agents plus doc templates, installable into any project. Java/Spring Boot first; other stacks work through the build/test commands you give at install.
+A reusable multi-agent setup for [Claude Code](https://claude.com/claude-code) that enforces Spec-Driven Development: `SPEC -> PLAN -> TASKS -> implement -> validate`. Six role-separated agents, an optional database adviser and doc templates, installable into any project. Java/Spring Boot first; other stacks work through the build/test commands you give at install.
 
 ## Roles
 
@@ -12,14 +12,19 @@ A reusable multi-agent setup for [Claude Code](https://claude.com/claude-code) t
 | `sdd-explorer` | Reads and reports with `path:line`. | No |
 | `sdd-reviewer` | Stage 1: spec compliance (each RF/RNF/CA in scope has code and a proving test, or recorded evidence if it is manual or eval). Stage 2: quality and security. Verdict Approve / Warning / Block. | No |
 | `sdd-qa` | Runs when a feature's tasks are done and reviewed, or on demand. Scopes from the diff (`sdd impact`), writes tests for the changed behavior and its blast radius, runs them plus regression, measures changed-line coverage and mutants. Verdict Pass / Fail with reproductions. | Only `src/test/` |
+| `sdd-dba` (optional) | Database adviser for PostgreSQL: analyzes the schema, recommends a normalized model, draws diagrams and tries the migrations. Installed only if you ask for it; it recommends and you decide. | Only `DATA_MODEL.md` and `docs/database/` |
 
 You choose the model of each agent at install time (or `inherit`).
 
 ## Flow
 
-1. Discovery (explorer) -> 2. SPEC (planner writes, orchestrator reviews, you approve) -> 3. PLAN + TASKS (same; **Gate A**: SPEC and PLAN approved) -> **Gate B**: you separately authorize implementation -> 4. Implement (implementer) -> 5. Review each task (reviewer; findings go back to the implementer) -> 6. QA, then a review of the whole feature (a later fix in production code repeats both) -> 7. Completion report. QA is optional for a small change without a feature folder.
+1. Discovery (explorer) -> 2. SPEC (planner writes, orchestrator reviews, you approve) -> 3. PLAN + TASKS (same; **Gate A**: SPEC and PLAN approved) -> **Gate B**: you separately authorize implementation -> 4. Implement (implementer) -> 5. Review each task (reviewer; findings go back to the implementer) -> 6. QA, then a review of the whole feature (a later fix in production code repeats both) -> 7. Completion report.
 
-Approving documents is never authorization to implement. Only one build/test run happens at a time.
+**Small changes** take a shorter way: one document of at most 60 lines (`CHANGE.md`), one answer from you that approves it and authorizes the code, one implementation with the full suite, and one review. QA runs only if you ask. The orchestrator says which flow it uses; [`docs/SDD.md`](templates/docs/SDD.md#small-changes) has the conditions, and you can always ask for the full flow.
+
+What to say in each situation is in [USE_CASES.md](USE_CASES.md).
+
+In the full flow, approving documents is never authorization to implement. Only one build/test run happens at a time.
 
 ## Install
 
@@ -39,7 +44,7 @@ The agent asks which models, commands and options to use, renders the templates 
 
 ## `sdd` CLI (token saver)
 
-Optional Go binary that runs noisy tools and prints only what an agent needs.
+Optional Go binary that runs noisy tools and prints only what an agent needs. Every command, with examples, is in [COMMANDS.md](COMMANDS.md).
 
 `npx github:RKOrtega94/spring-sdd-kit` installs it: it downloads the binary of the same version for your OS (Linux and macOS on amd64 and arm64, Windows on amd64) and verifies its checksum. An `sdd` already on PATH is updated in place; otherwise it goes to `~/.local/bin` (`%APPDATA%\npm` on Windows). If the download fails, the kit is still copied. If `.spring-sdd-kit/` already exists it is kept, and only `sdd` is installed or updated; `--force` overwrites the folder too.
 
@@ -65,6 +70,22 @@ By hand: download the binary for your platform from the [latest release](https:/
 | `sdd proto [buf input]` | `buf lint` and `buf breaking` against the default branch (needs `buf`) |
 
 Detects Maven or Gradle (wrapper first) in the current directory. Exit code is non-zero on failure.
+
+## Database adviser (optional)
+
+`sdd-dba` works through `db-mcp`, a small MCP server in Go (`cmd/db-mcp/`, its own module, so `sdd` stays free of dependencies). PostgreSQL only for now. On connection it tells the agent the exact version and its official documentation.
+
+| Tool | Result | `DB_ACCESS` |
+|---|---|---|
+| `engine_info` | engine, version, documentation, what the user can do | `read` |
+| `describe_schema` | tables, keys, constraints, indexes, estimated rows | `read` |
+| `diagram` | Mermaid: conceptual, logical, erd or physical | `read` |
+| `query` | one read-only statement; refused for a superuser | `read` |
+| `check_migrations` | tries the pending Flyway migrations, and draft DDL, on a disposable copy of the schema: errors, `IF NOT EXISTS` that hid a difference, scripts that cannot run twice, diagram of the change | `test` |
+| `migrate` | applies them to the database if the check passes and the user confirms | `migrate` |
+| `apply_sql` | creates, alters or drops tables and other loose SQL, in one transaction, if the check passes and the user confirms | `migrate` |
+
+`flyway validate` accepts a script that later fails, because it does not run it; `check_migrations` runs it. The copy has no rows, so errors caused by existing data are looked for with `query`. It uses Docker or, without it, a local PostgreSQL (`DB_TEST_DSN`) with `flyway` and `pg_dump`; the rest needs neither. For a change, the server itself asks the user, in a dialog with the SQL, the tables affected and their rows; the user types the database name, and the agent cannot answer for them. A client without dialogs cannot apply changes. The real limit is the database role: use a read-only one unless you need changes.
 
 ## Spring Boot 4 skill
 
@@ -92,7 +113,7 @@ Node 18+ for `npx` (optional), Claude Code with subagent support (`.claude/agent
 
 ## Layout
 
-`templates/agents/` agent files, `templates/CLAUDE.section.md`, `templates/docs/` (SDD, architecture, design rules, SPEC, PLAN, TASKS, generic rules). Placeholders use `{{NAME}}`; see INSTALL.md. `cmd/sdd/` is the Go CLI.
+`templates/agents/` agent files, `templates/CLAUDE.section.md`, `templates/docs/` (SDD, architecture, design rules, SPEC, PLAN, TASKS, CHANGE, generic rules). Placeholders use `{{NAME}}`; see INSTALL.md. `cmd/sdd/` is the Go CLI and `cmd/db-mcp/` the database MCP server.
 
 ## License
 

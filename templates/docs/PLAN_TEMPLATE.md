@@ -87,6 +87,7 @@ Point out impact on shared models, contracts or components. -->
 - **Persistence, queries and updates:** [PENDING]
 - **Compatibility between services and contract versions:** [PENDING]
 - **Compatibility and migrations of existing data:** [PENDING]
+- **Data model and diagrams:** [link to `DATA_MODEL.md`, or not applicable]
 
 ## State, operations and errors
 

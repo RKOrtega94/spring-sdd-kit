@@ -14,15 +14,18 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version-file: cmd/db-mcp/go.mod
       - run: go test ./...
+      - run: go test ./... # needs DB_TEST_DSN for the database tests; without it they are skipped
+        working-directory: cmd/db-mcp
       - run: node --test
-      - name: Build sdd for each platform
+      - name: Build sdd and db-mcp for each platform
         run: |
           for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
             os=${t%/*}; arch=${t#*/}; ext=""
             [ "$os" = windows ] && ext=".exe"
             CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="-s -w" -o "dist/sdd-$os-$arch$ext" ./cmd/sdd
+            (cd cmd/db-mcp && CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="-s -w -X main.version=$GITHUB_REF_NAME" -o "../../dist/db-mcp-$os-$arch$ext" .)
           done
           cd dist && sha256sum * > checksums.txt
       - name: Publish release
