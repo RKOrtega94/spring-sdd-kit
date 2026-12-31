@@ -14,8 +14,8 @@ The kit adds no slash commands: in Claude Code you write to `sdd-orchestrator` i
 
 | Command | What it does |
 |---|---|
-| `npx github:RKOrtega94/spring-sdd-kit` | Copies the kit to `.spring-sdd-kit/` and installs or updates the `sdd` binary. An existing `.spring-sdd-kit/` is kept |
-| `npx github:RKOrtega94/spring-sdd-kit --force` | The same, and overwrites `INSTALL.md` and `templates/` inside `.spring-sdd-kit/` |
+| `npx github:RKOrtega94/spring-sdd-kit` | Asks what to install: the kit in `.spring-sdd-kit/`, the `sdd` binary, and the database agent (`db-mcp` and its connection). Without a terminal it asks nothing: kit and `sdd`, and an existing `.spring-sdd-kit/` is kept |
+| `npx github:RKOrtega94/spring-sdd-kit --force` | The same, and replaces an existing `.spring-sdd-kit/` without asking |
 | `follow .spring-sdd-kit/INSTALL.md` | Not a terminal command: say it to Claude Code. It asks the questions, writes the agents and deletes `.spring-sdd-kit/` |
 
 ## `sdd`
@@ -239,7 +239,7 @@ The copy has no rows, so an error caused by existing data, such as a new `NOT NU
 | `DB_TEST_IMAGE` | Docker image for the copy, when the schema needs an extension |
 | `FLYWAY_*` | Your Flyway settings, such as `FLYWAY_TABLE` or `FLYWAY_PLACEHOLDERS_*` |
 
-Keep `.env.db` out of git: it holds a password.
+The installer can write this file: it asks for the connection, hides the password, adds `.env.db` to `.gitignore` first and never overwrites an existing one. If you write it yourself, keep it out of git, and encode symbols in the password (`@` is `%40`).
 
 If the agent says it has no database, Claude Code may have skipped the server at startup, because "Continue without using this MCP server" is the preselected answer. Run `claude mcp reset-project-choices`, restart and choose "Use this MCP server".
 

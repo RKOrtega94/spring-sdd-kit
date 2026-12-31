@@ -20,8 +20,8 @@ The times come from single trials with Sonnet on a very small project on 2026-12
 
 ## 1. Install the kit
 
-1. In the project: `npx github:RKOrtega94/spring-sdd-kit`
-2. In Claude Code: **"follow .spring-sdd-kit/INSTALL.md"**. Add "I also want the database agent" if you want it, and write `.env.db` yourself: never paste a password in the chat.
+1. In your own terminal, in the project: `npx github:RKOrtega94/spring-sdd-kit`. It asks what to install and, for the database agent, the connection; the password is hidden.
+2. In Claude Code: **"follow .spring-sdd-kit/INSTALL.md"**. The installer prints the exact phrase. Never paste a password in the chat.
 3. Answer the questions: models, commands, permissions and optional plugins. Each one has a recommendation.
 4. Restart Claude Code.
 

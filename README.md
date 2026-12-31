@@ -34,7 +34,7 @@ In the target project run:
 npx github:RKOrtega94/spring-sdd-kit
 ```
 
-It copies the kit to `.spring-sdd-kit/` and installs the [`sdd` binary](#sdd-cli-token-saver) for your OS. Then tell Claude Code:
+It asks what to install: the kit, in `.spring-sdd-kit/`; the [`sdd` binary](#sdd-cli-token-saver) for your OS; and the optional [database agent](#database-adviser-optional), with its connection if you want. The password is not shown and goes only to `.env.db`, after adding that file to `.gitignore`. Without a terminal (a script, or Claude Code) it asks nothing and installs the kit and `sdd`. Then tell Claude Code:
 
 > follow .spring-sdd-kit/INSTALL.md
 
@@ -46,7 +46,7 @@ The agent asks which models, commands and options to use, renders the templates 
 
 Optional Go binary that runs noisy tools and prints only what an agent needs. Every command, with examples, is in [COMMANDS.md](COMMANDS.md).
 
-`npx github:RKOrtega94/spring-sdd-kit` installs it: it downloads the binary of the same version for your OS (Linux and macOS on amd64 and arm64, Windows on amd64) and verifies its checksum. An `sdd` already on PATH is updated in place; otherwise it goes to `~/.local/bin` (`%APPDATA%\npm` on Windows). If the download fails, the kit is still copied. If `.spring-sdd-kit/` already exists it is kept, and only `sdd` is installed or updated; `--force` overwrites the folder too.
+`npx github:RKOrtega94/spring-sdd-kit` installs it: it downloads the binary of the same version for your OS (Linux and macOS on amd64 and arm64, Windows on amd64) and verifies its checksum. An `sdd` already on PATH is updated in place; otherwise it goes to `~/.local/bin` (`%APPDATA%\npm` on Windows). If the download fails, the kit is still copied. If `.spring-sdd-kit/` already exists it asks before replacing it; without a terminal it keeps it, unless you add `--force`.
 
 With Go:
 
